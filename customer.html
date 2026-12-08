@@ -302,6 +302,59 @@ footer {
 }
 
 .cancel-reservation { margin-top: 12px; }
+
+/* Road distance feature */
+
+.location-panel {
+  margin: 14px 0 18px;
+  padding: 14px;
+  border: 1px solid #cbd9e8;
+  border-radius: 9px;
+  background: #f0f6fc;
+}
+
+.location-button {
+  background: #1769aa;
+  color: white;
+  width: 100%;
+  font-weight: bold;
+}
+
+.location-help {
+  color: #555;
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 9px 0 0;
+}
+
+.distance-info {
+  margin-top: 12px;
+  padding: 10px;
+  border-radius: 7px;
+  background: #edf5ff;
+  color: #14518c;
+  font-size: 14px;
+  font-weight: bold;
+  line-height: 1.5;
+}
+
+.distance-info.distance-error {
+  background: #fff3e5;
+  color: #895900;
+  font-weight: normal;
+}
+
+#distance-message {
+  font-size: 14px;
+  color: #555;
+  margin-top: 10px;
+  line-height: 1.5;
+}
+
+@media (max-width: 480px) {
+  .search-row { flex-direction: column; }
+  .search-button { width: 100%; }
+}
 </style>
 </head>
 
@@ -383,6 +436,24 @@ footer {
     <button class="back" onclick="showProducts()">← Products</button>
     <h2 id="product-heading">Available Shops</h2>
     <p class="muted">Compare prices from participating shops.</p>
+
+    <div class="location-panel">
+      <button class="location-button" id="location-button"
+        onclick="getCustomerLocationAndDistances()">
+        📍 Show Road Distance from My Location
+      </button>
+
+      <p class="location-help">
+        Allow location access to see the actual driving distance
+        and estimated driving time from you to each shop.
+        Your location is used only for this calculation and is not saved.
+      </p>
+
+      <p id="distance-message">
+        Road distance has not been calculated yet.
+      </p>
+    </div>
+
     <div id="comparison-summary" class="comparison-summary" hidden></div>
     <div id="shops" class="grid"></div>
   </section>
@@ -404,6 +475,10 @@ footer {
 const SUPABASE_URL = "https://jtqpkhqnhtafzzntgkhu.supabase.co";
 const SUPABASE_KEY = "sb_publishable_tdVtX6kDqxYQE3ICAcLMKg_5shleE-Y";
 
+// Supabase Edge Function URL for road distance.
+const DISTANCE_FUNCTION_URL =
+  "https://jtqpkhqnhtafzzntgkhu.supabase.co/functions/v1/shop-road-distance";
+
 // Customer account client.
 const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: {
@@ -424,6 +499,12 @@ let currentUser = null;
 let selectedCategory = null;
 let selectedProduct = null;
 
+// Road distance feature state.
+let customerLocation = null;
+let currentShopListings = [];
+let currentProviderMap = new Map();
+const distanceCache = new Map();
+
 function showMessage(message) {
   const element = document.getElementById("message");
   element.classList.remove("reservation-success");
@@ -443,6 +524,10 @@ function showReservationSuccess(reference) {
 
 function showAuthMessage(message) {
   document.getElementById("auth-message").textContent = message;
+}
+
+function setDistanceMessage(message) {
+  document.getElementById("distance-message").textContent = message;
 }
 
 function showHome() {
@@ -781,6 +866,8 @@ async function searchProducts() {
   );
 }
 
+/* Load shops and their saved GPS coordinates */
+
 async function loadShops(product) {
   selectedProduct = product;
   showShops();
@@ -794,6 +881,7 @@ async function loadShops(product) {
   comparisonSummary.textContent = "";
   comparisonSummary.hidden = true;
 
+  setDistanceMessage("Click the button above to calculate road distances.");
   showMessage("Comparing shop prices...");
 
   const { data: listings, error } = await publicDb
@@ -810,6 +898,8 @@ async function loadShops(product) {
   }
 
   if (!listings.length) {
+    currentShopListings = [];
+    currentProviderMap = new Map();
     showMessage("No shops currently have this product available.");
     return;
   }
@@ -818,7 +908,7 @@ async function loadShops(product) {
 
   const { data: providers, error: providerError } = await publicDb
     .from("providers")
-    .select("id, business_name, area, address")
+    .select("id, business_name, area, address, latitude, longitude")
     .in("id", providerIds)
     .eq("verification_status", "verified");
 
@@ -834,6 +924,10 @@ async function loadShops(product) {
   const availableListings = listings.filter(
     item => providerMap.has(item.provider_id)
   );
+
+  // Save the current shop list for the distance calculation button.
+  currentShopListings = availableListings;
+  currentProviderMap = providerMap;
 
   const lowestPrice = availableListings.length
     ? Math.min(...availableListings.map(item => Number(item.bestrate_price)))
@@ -881,8 +975,8 @@ async function loadShops(product) {
 
     const card = document.createElement("div");
     card.className = isLowestPrice ? "card lowest-price-card" : "card";
+    card.id = "shop-card-" + listing.id;
 
-    // Build a Google Maps directions link using the shop's saved details.
     const mapLocation = [
       provider.business_name,
       provider.address,
@@ -907,6 +1001,10 @@ async function loadShops(product) {
       </a>
 
       <div class="muted">${escapeHTML(provider.area || provider.address || "")}</div>
+
+      <div class="distance-info" id="distance-${listing.id}">
+        🚗 Road distance: Not calculated yet
+      </div>
 
       <div class="muted">Original Price</div>
       <div class="old-price">₹${Number(listing.original_price).toFixed(2)}</div>
@@ -933,6 +1031,185 @@ async function loadShops(product) {
   showMessage(availableListings.length
     ? "Prices sorted from lowest to highest."
     : "No verified shops currently have this product available.");
+}
+
+/* Customer GPS location and actual road distance */
+
+function getBrowserLocation() {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) {
+      reject(new Error("Your browser does not support location services."));
+      return;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      position => {
+        resolve({
+          latitude: position.coords.latitude,
+          longitude: position.coords.longitude
+        });
+      },
+      error => {
+        let message = "Unable to get your location.";
+
+        if (error.code === 1) {
+          message = "Location permission was denied. Please allow location access in Chrome.";
+        } else if (error.code === 2) {
+          message = "Your current location could not be detected. Please try again.";
+        } else if (error.code === 3) {
+          message = "Location request timed out. Please try again.";
+        }
+
+        reject(new Error(message));
+      },
+      {
+        enableHighAccuracy: true,
+        timeout: 20000,
+        maximumAge: 60000
+      }
+    );
+  });
+}
+
+async function calculateRoadDistance(origin, destination) {
+  const cacheKey = [
+    origin.latitude.toFixed(5),
+    origin.longitude.toFixed(5),
+    destination.latitude.toFixed(5),
+    destination.longitude.toFixed(5)
+  ].join("|");
+
+  if (distanceCache.has(cacheKey)) {
+    return distanceCache.get(cacheKey);
+  }
+
+  const response = await fetch(DISTANCE_FUNCTION_URL, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "apikey": SUPABASE_KEY
+    },
+    body: JSON.stringify({
+      origin,
+      destination
+    })
+  });
+
+  let result;
+
+  try {
+    result = await response.json();
+  } catch {
+    throw new Error("The distance service returned an invalid response.");
+  }
+
+  if (!response.ok) {
+    throw new Error(result.error || "Road distance calculation failed.");
+  }
+
+  if (typeof result.distanceKm !== "number") {
+    throw new Error("The distance service did not return a distance.");
+  }
+
+  distanceCache.set(cacheKey, result);
+  return result;
+}
+
+async function getCustomerLocationAndDistances() {
+  const button = document.getElementById("location-button");
+
+  if (!currentShopListings.length) {
+    setDistanceMessage("Please select a product with available shops first.");
+    return;
+  }
+
+  if (button.disabled) return;
+
+  button.disabled = true;
+  button.textContent = "Getting your location...";
+
+  setDistanceMessage("Please allow location access when your browser asks.");
+
+  try {
+    customerLocation = await getBrowserLocation();
+
+    button.textContent = "Calculating shop road distances...";
+    setDistanceMessage(
+      "Your location was detected. Calculating driving distances for the available shops..."
+    );
+
+    let completed = 0;
+    let failed = 0;
+
+    const distanceTasks = currentShopListings.map(async listing => {
+      const provider = currentProviderMap.get(listing.provider_id);
+      const distanceElement =
+        document.getElementById("distance-" + listing.id);
+
+      if (!distanceElement) return;
+
+      const shopLatitude = Number(provider?.latitude);
+      const shopLongitude = Number(provider?.longitude);
+
+      if (
+        provider?.latitude === null ||
+        provider?.latitude === undefined ||
+        provider?.longitude === null ||
+        provider?.longitude === undefined ||
+        !Number.isFinite(shopLatitude) ||
+        !Number.isFinite(shopLongitude) ||
+        shopLatitude < -90 || shopLatitude > 90 ||
+        shopLongitude < -180 || shopLongitude > 180
+      ) {
+        distanceElement.classList.add("distance-error");
+        distanceElement.textContent =
+          "📍 Shop location has not been added yet.";
+        failed++;
+        return;
+      }
+
+      distanceElement.classList.remove("distance-error");
+      distanceElement.textContent = "🚗 Calculating road distance...";
+
+      try {
+        const result = await calculateRoadDistance(
+          customerLocation,
+          {
+            latitude: shopLatitude,
+            longitude: shopLongitude
+          }
+        );
+
+        distanceElement.classList.remove("distance-error");
+        distanceElement.textContent =
+          "🚗 Road distance: " + result.distanceKm.toFixed(2) +
+          " km · Approx. " + result.durationMinutes + " min drive";
+
+        completed++;
+      } catch (error) {
+        distanceElement.classList.add("distance-error");
+        distanceElement.textContent =
+          "Distance unavailable: " + error.message;
+        failed++;
+      }
+    });
+
+    await Promise.all(distanceTasks);
+
+    setDistanceMessage(
+      "Distance calculation finished. " +
+      completed + " shop(s) calculated successfully. " +
+      (failed ? failed + " shop(s) need a location or could not be calculated." : "")
+    );
+
+    button.textContent = "Refresh Road Distances";
+
+  } catch (error) {
+    setDistanceMessage(error.message);
+    button.textContent = "Try Location Again";
+  } finally {
+    button.disabled = false;
+  }
 }
 
 /* Reservation status display */
