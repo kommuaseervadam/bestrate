@@ -98,13 +98,12 @@ footer { text-align:center; padding:25px; color:#777; font-size:13px; }
 .progress-step.future { color:#999; }
 .status-message { font-size:14px; margin-top:12px; color:#555; }
 .cancel-reservation { margin-top:12px; }
-.location-panel {
- margin:14px 0 18px; padding:14px; border:1px solid #cbd9e8;
- border-radius:9px; background:#f0f6fc;
-}
 
-/* Hide the refresh button. Keep it in the page for JavaScript compatibility. */
-.location-button { display:none !important; }
+/* Hide the location panel without removing its elements.
+   Automatic road-distance calculation continues working. */
+.location-panel {
+ display:none !important;
+}
 
 .location-button { background:#1769aa; color:white; width:100%; font-weight:bold; }
 .location-help { color:#555; font-size:13px; line-height:1.5; margin:9px 0 0; }
