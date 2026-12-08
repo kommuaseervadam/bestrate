@@ -99,20 +99,23 @@ footer { text-align:center; padding:25px; color:#777; font-size:13px; }
 .status-message { font-size:14px; margin-top:12px; color:#555; }
 .cancel-reservation { margin-top:12px; }
 
-/* Hide the location panel without removing its elements.
-   Automatic road-distance calculation continues working. */
-.location-panel {
+/* Hide all location information messages and controls.
+   Keep the elements in the page for JavaScript compatibility. */
+.location-panel,
+.location-help,
+#distance-message {
  display:none !important;
+ visibility:hidden !important;
+ height:0 !important;
+ overflow:hidden !important;
 }
 
 .location-button { background:#1769aa; color:white; width:100%; font-weight:bold; }
-.location-help { color:#555; font-size:13px; line-height:1.5; margin:9px 0 0; }
 .distance-info {
  margin-top:12px; padding:10px; border-radius:7px; background:#edf5ff;
  color:#14518c; font-size:14px; font-weight:bold; line-height:1.5;
 }
 .distance-info.distance-error { background:#fff3e5; color:#895900; font-weight:normal; }
-#distance-message { font-size:14px; color:#555; margin-top:10px; line-height:1.5; }
 @media(max-width:480px) {
  .search-row { flex-direction:column; }
  .search-button { width:100%; }
@@ -248,7 +251,8 @@ function showAuthMessage(message) {
 }
 
 function setDistanceMessage(message) {
- document.getElementById("distance-message").textContent=message;
+ const element=document.getElementById("distance-message");
+ if(element) element.textContent=message;
 }
 
 function showHome() {
@@ -519,8 +523,8 @@ async function loadShops(product) {
  currentProviderMap=providerMap;
 
  const lowestPrice=availableListings.length
-  ?Math.min(...availableListings.map(item=>Number(item.bestrate_price)))
-  :null;
+  ?Math.min(...availableListings.map(item=>Number(item.bestrate_price))
+  ):null;
 
  if(availableListings.length) {
   const lowestListings=availableListings.filter(item=>
