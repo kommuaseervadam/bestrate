@@ -152,19 +152,20 @@ footer { text-align:center; padding:25px; color:#777; font-size:13px; }
 
  <div id="message">Connecting to BestRate...</div>
 
- <section id="home">
-  <div class="card search-panel">
-   <h2>Find a Product</h2>
-   <div class="search-row">
-    <input id="product-search" type="search"
-     placeholder="Search by product, brand or pack size..."
-     aria-label="Search products"
-     onkeydown="if(event.key==='Enter') searchProducts()">
-    <button class="search-button" type="button" onclick="searchProducts()">Search</button>
-   </div>
-   <p class="muted">Search directly without browsing categories.</p>
-   <p id="search-message" class="muted"></p>
+ <div id="product-search-panel" class="card search-panel">
+  <h2>Find a Product</h2>
+  <div class="search-row">
+   <input id="product-search" type="search"
+    placeholder="Search by product, brand or pack size..."
+    aria-label="Search products"
+    onkeydown="if(event.key==='Enter') searchProducts()">
+   <button class="search-button" type="button" onclick="searchProducts()">Search</button>
   </div>
+  <p class="muted">Search directly without browsing categories.</p>
+  <p id="search-message" class="muted"></p>
+ </div>
+
+ <section id="home">
   <h2>Shop by Category</h2>
   <div id="categories" class="grid"></div>
  </section>
@@ -258,6 +259,7 @@ function setDistanceMessage(message) {
 }
 
 function showHome() {
+ document.getElementById("product-search-panel").hidden=false;
  document.getElementById("home").hidden=false;
  document.getElementById("products-section").hidden=true;
  document.getElementById("shops-section").hidden=true;
@@ -265,6 +267,7 @@ function showHome() {
 }
 
 function showProducts() {
+ document.getElementById("product-search-panel").hidden=false;
  document.getElementById("home").hidden=true;
  document.getElementById("products-section").hidden=false;
  document.getElementById("shops-section").hidden=true;
@@ -272,6 +275,7 @@ function showProducts() {
 }
 
 function showShops() {
+ document.getElementById("product-search-panel").hidden=true;
  document.getElementById("home").hidden=true;
  document.getElementById("products-section").hidden=true;
  document.getElementById("shops-section").hidden=false;
@@ -837,6 +841,7 @@ async function loadMyReservations() {
  if(!currentUser) {
   showAuthMessage("Please log in first."); return;
  }
+ document.getElementById("product-search-panel").hidden=true;
  document.getElementById("home").hidden=true;
  document.getElementById("products-section").hidden=true;
  document.getElementById("shops-section").hidden=true;
