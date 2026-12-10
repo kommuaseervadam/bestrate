@@ -41,7 +41,15 @@ button:disabled { opacity:.6; cursor:wait; }
 }
 .category-button:hover,.product-button:hover { border-color:#1769aa; background:#f0f7ff; }
 .product-name { font-weight:bold; font-size:17px; }
-.photo-placeholder { height:130px; display:flex; align-items:center; justify-content:center; margin-bottom:10px; border:1px dashed #cbd3dc; border-radius:8px; background:#f8fafc; color:#8994a1; font-size:13px; }
+.photo-placeholder {
+ height:130px; display:flex; flex-direction:column; align-items:center;
+ justify-content:center; gap:7px; margin-bottom:10px; border:1px solid #e1e8f0;
+ border-radius:10px; background:linear-gradient(145deg,#f3f7fc,#eaf1f8);
+ color:#64748b; font-size:13px; text-align:center;
+}
+.photo-placeholder-icon { font-size:38px; line-height:1; }
+.photo-placeholder-label { font-weight:bold; color:#64748b; }
+.photo-placeholder-hint { font-size:11px; color:#94a3b8; }
 .product-details { margin:8px 0 12px; line-height:1.5; }
 .map-link {
  display:inline-block; margin-top:7px; color:#1769aa;
@@ -387,12 +395,31 @@ async function loadCategories() {
  showMessage(data.length?"":"No categories are available yet.");
 }
 
+function productPlaceholderIcon(product) {
+ const categoryText=String(selectedCategory?.name||"").toLowerCase();
+ const detailText=String(product.subcategory||"").toLowerCase();
+ const productText=String(product.name||"").toLowerCase();
+ const text=categoryText+" "+detailText+" "+productText;
+ if(text.includes("medicine")||text.includes("pharmacy")||text.includes("tablet")||text.includes("capsule")) return "💊";
+ if(text.includes("medical")||text.includes("test")) return "🩺";
+ if(text.includes("beauty")||text.includes("personal care")||text.includes("skin")||text.includes("shampoo")||text.includes("soap")) return "🧴";
+ if(text.includes("electronic")||text.includes("mobile")||text.includes("phone")||text.includes("laptop")) return "📱";
+ if(text.includes("fashion")||text.includes("clothing")||text.includes("shirt")||text.includes("dress")) return "👕";
+ if(text.includes("jewellery")||text.includes("jewelry")||text.includes("gold")||text.includes("silver")) return "💍";
+ if(text.includes("home")||text.includes("kitchen")||text.includes("furniture")) return "🏠";
+ if(text.includes("stationery")||text.includes("office")||text.includes("book")||text.includes("pen")) return "📚";
+ if(text.includes("toy")||text.includes("sport")||text.includes("game")) return "⚽";
+ if(text.includes("grocery")||text.includes("groceries")||text.includes("food")||text.includes("milk")||text.includes("salt")||text.includes("rice")) return "🛒";
+ return "📦";
+}
+
 function productPhotoHTML(product) {
  const url=String(product.image_url||"").trim();
  if(url && /^https:\/\//i.test(url)) {
-  return `<img src="${escapeHTML(url)}" alt="${escapeHTML(product.name||"Product photo")}" style="width:100%;height:130px;object-fit:contain" onerror="this.outerHTML='<div class=\'photo-placeholder\'>Photo coming soon</div>'">`;
+  return `<img src="${escapeHTML(url)}" alt="${escapeHTML(product.name||"Product photo")}" style="width:100%;height:130px;object-fit:contain" onerror="this.outerHTML='<div class=\'photo-placeholder\'><span class=\'photo-placeholder-icon\'>📦</span><span class=\'photo-placeholder-label\'>Image coming soon</span></div>'">`;
  }
- return '<div class="photo-placeholder">Photo coming soon</div>';
+ const icon=productPlaceholderIcon(product);
+ return `<div class="photo-placeholder" aria-label="Product image not available"><span class="photo-placeholder-icon">${icon}</span><span class="photo-placeholder-label">Image coming soon</span><span class="photo-placeholder-hint">Product photo not uploaded yet</span></div>`;
 }
 
 function productDetailsHTML(product) {
@@ -414,13 +441,24 @@ async function loadProducts(category) {
  const container=document.getElementById("products");
  container.innerHTML="";
  showMessage("Loading products...");
- const {data,error}=await publicDb.from("products")
-  .select(PRODUCT_FIELDS)
-  .eq("category_id",category.id)
-  .eq("approval_status","approved")
-  .order("name");
- if(error) {
-  showMessage("Could not load products: "+error.message); return;
+ // Supabase may return a maximum of 1,000 rows per request.
+ // Fetch in batches so large categories (such as Groceries) are fully displayed.
+ let data=[];
+ let offset=0;
+ const batchSize=1000;
+ while(true) {
+  const {data:batch,error}=await publicDb.from("products")
+   .select(PRODUCT_FIELDS)
+   .eq("category_id",category.id)
+   .eq("approval_status","approved")
+   .order("name")
+   .range(offset,offset+batchSize-1);
+  if(error) {
+   showMessage("Could not load products: "+error.message); return;
+  }
+  data=data.concat(batch||[]);
+  if(!batch || batch.length<batchSize) break;
+  offset+=batchSize;
  }
  showMessage(data.length?"":"No approved products in this category yet.");
  data.forEach(product=>{
