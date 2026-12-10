@@ -41,6 +41,8 @@ button:disabled { opacity:.6; cursor:wait; }
 }
 .category-button:hover,.product-button:hover { border-color:#1769aa; background:#f0f7ff; }
 .product-name { font-weight:bold; font-size:17px; }
+.photo-placeholder { height:130px; display:flex; align-items:center; justify-content:center; margin-bottom:10px; border:1px dashed #cbd3dc; border-radius:8px; background:#f8fafc; color:#8994a1; font-size:13px; }
+.product-details { margin:8px 0 12px; line-height:1.5; }
 .map-link {
  display:inline-block; margin-top:7px; color:#1769aa;
  font-size:14px; font-weight:bold; text-decoration:none;
@@ -381,6 +383,26 @@ async function loadCategories() {
  showMessage(data.length?"":"No categories are available yet.");
 }
 
+function productPhotoHTML(product) {
+ const url=String(product.image_url||"").trim();
+ if(url && /^https:\/\//i.test(url)) {
+  return `<img src="${escapeHTML(url)}" alt="${escapeHTML(product.name||"Product photo")}" style="width:100%;height:130px;object-fit:contain" onerror="this.outerHTML='<div class=\'photo-placeholder\'>Photo coming soon</div>'">`;
+ }
+ return '<div class="photo-placeholder">Photo coming soon</div>';
+}
+
+function productDetailsHTML(product) {
+ const details=[];
+ if(product.brand) details.push(`<div class="muted">Brand: ${escapeHTML(product.brand)}</div>`);
+ if(product.model) details.push(`<div class="muted">Model: ${escapeHTML(product.model)}</div>`);
+ if(product.subcategory) details.push(`<div class="muted">Subcategory: ${escapeHTML(product.subcategory)}</div>`);
+ if(product.pack_size) details.push(`<div class="muted">Pack size: ${escapeHTML(product.pack_size)}</div>`);
+ if(product.variant_or_specification) details.push(`<div class="muted">Details: ${escapeHTML(product.variant_or_specification)}</div>`);
+ return `<div class="product-details">${details.join("")}</div>`;
+}
+
+const PRODUCT_FIELDS = "id,name,brand,model,description,image_url,category_id,subcategory,pack_size,variant_or_specification";
+
 async function loadProducts(category) {
  selectedCategory=category;
  showProducts();
@@ -389,7 +411,7 @@ async function loadProducts(category) {
  container.innerHTML="";
  showMessage("Loading products...");
  const {data,error}=await publicDb.from("products")
-  .select("id,name,brand,model,description,image_url")
+  .select(PRODUCT_FIELDS)
   .eq("category_id",category.id)
   .eq("approval_status","approved")
   .order("name");
@@ -400,15 +422,11 @@ async function loadProducts(category) {
  data.forEach(product=>{
   const card=document.createElement("div");
   card.className="card";
-  const photo=product.image_url&&/^https:\/\//i.test(product.image_url)
-   ?`<img src="${escapeHTML(product.image_url)}" alt="" style="width:100%;height:130px;object-fit:contain">`
-   :"";
   card.innerHTML=`
-   ${photo}
+   ${productPhotoHTML(product)}
    <button class="product-button">
     <div class="product-name">${escapeHTML(product.name)}</div>
-    <div class="muted">${escapeHTML(product.brand||"")}</div>
-    <div class="muted">${escapeHTML(product.model||"")}</div>
+    ${productDetailsHTML(product)}
     <div class="muted">View shops and prices →</div>
    </button>`;
   card.querySelector("button").onclick=()=>loadShops(product);
@@ -432,41 +450,34 @@ async function searchProducts() {
  searchMessage.textContent="";
  showMessage("Searching approved products...");
  const pattern="%"+term+"%";
- const [nameResult,brandResult,modelResult]=await Promise.all([
-  publicDb.from("products").select("id,name,brand,model,description,image_url,category_id")
-   .eq("approval_status","approved").ilike("name",pattern).order("name").limit(30),
-  publicDb.from("products").select("id,name,brand,model,description,image_url,category_id")
-   .eq("approval_status","approved").ilike("brand",pattern).order("name").limit(30),
-  publicDb.from("products").select("id,name,brand,model,description,image_url,category_id")
-   .eq("approval_status","approved").ilike("model",pattern).order("name").limit(30)
- ]);
- const failedResult=[nameResult,brandResult,modelResult].find(result=>result.error);
+ const searchableFields=["name","brand","model","subcategory","pack_size","variant_or_specification"];
+ const searchResults=await Promise.all(searchableFields.map(field=>
+  publicDb.from("products").select(PRODUCT_FIELDS)
+   .eq("approval_status","approved").ilike(field,pattern).order("name").limit(50)
+ ));
+ const failedResult=searchResults.find(result=>result.error);
  if(failedResult) {
   showMessage("Search failed: "+failedResult.error.message); return;
  }
  const uniqueProducts=new Map();
- [nameResult,brandResult,modelResult].forEach(result=>{
+ searchResults.forEach(result=>{
   (result.data||[]).forEach(product=>uniqueProducts.set(product.id,product));
  });
  const matches=[...uniqueProducts.values()].sort((a,b)=>
   String(a.name||"").localeCompare(String(b.name||""))
  );
  if(!matches.length) {
-  showMessage('No approved products found for "'+term+'". Try another product name or brand.');
+  showMessage('No approved products found for "'+term+'". Try another product name, brand, subcategory or pack size.');
   return;
  }
  matches.forEach(product=>{
   const card=document.createElement("div");
   card.className="card";
-  const photo=product.image_url&&/^https:\/\//i.test(product.image_url)
-   ?`<img src="${escapeHTML(product.image_url)}" alt="" style="width:100%;height:130px;object-fit:contain">`
-   :"";
   card.innerHTML=`
-   ${photo}
+   ${productPhotoHTML(product)}
    <button class="product-button">
     <div class="product-name">${escapeHTML(product.name)}</div>
-    <div class="muted">${escapeHTML(product.brand||"")}</div>
-    <div class="muted">${escapeHTML(product.model||"")}</div>
+    ${productDetailsHTML(product)}
     <div class="muted">View all shops and prices →</div>
    </button>`;
   card.querySelector("button").onclick=()=>loadShops(product);
@@ -503,7 +514,7 @@ async function loadShops(product) {
   showMessage("Could not load shop prices: "+error.message); return;
  }
  if(!listings.length) {
-  showMessage("No shops currently have this product available.");
+  showMessage("No shops have this product.");
   setDistanceMessage("There are no available shops to calculate.");
   return;
  }
@@ -605,7 +616,7 @@ async function loadShops(product) {
 
  showMessage(availableListings.length
   ?"Prices sorted from lowest to highest."
-  :"No verified shops currently have this product available.");
+  :"No shops have this product.");
 
  /* AUTOMATIC DISTANCE CALCULATION STARTS HERE */
  if(availableListings.length) {
