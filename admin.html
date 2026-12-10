@@ -1,0 +1,439 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BestRate Admin - Image Approval</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,sans-serif;background:#f4f6f9;color:#222}
+header{background:#173b70;color:white;padding:18px 20px}
+header h1{margin:0;font-size:23px}
+header p{margin:6px 0 0;font-size:13px}
+main{max-width:1150px;margin:25px auto;padding:0 15px}
+.panel{background:white;padding:20px;border-radius:10px;margin-bottom:18px;box-shadow:0 2px 8px #0000000d}
+input{width:100%;padding:12px;border:1px solid #ccc;border-radius:6px;margin:7px 0 13px}
+button{padding:10px 16px;border:0;border-radius:6px;cursor:pointer;font-weight:bold}
+.primary{background:#173b70;color:white}
+.approve{background:#16834b;color:white}
+.reject{background:#c93636;color:white}
+button:disabled{opacity:.5;cursor:not-allowed}
+.hidden{display:none!important}
+#message{padding:12px;border-radius:6px;margin:12px 0;display:none}
+.success{background:#e5f6eb;color:#176b36}
+.error{background:#ffe9e9;color:#a21d1d}
+.candidate{background:white;border:1px solid #ddd;border-radius:10px;padding:16px;margin:16px 0;display:grid;grid-template-columns:minmax(180px,280px) 1fr;gap:20px}
+.candidate img{width:100%;max-height:240px;object-fit:contain;background:#f4f4f4;border-radius:7px}
+.details p{margin:7px 0;overflow-wrap:anywhere}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:15px}
+.verify{display:flex;gap:8px;align-items:flex-start;margin-top:12px;font-size:13px}
+.verify input{width:auto;margin:2px 0}
+a{color:#1459a5}
+.muted{color:#666;font-size:13px}
+@media(max-width:650px){.candidate{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+
+<header>
+<h1>BestRate Admin Dashboard</h1>
+<p>Product Image Review and Approval</p>
+</header>
+
+<main>
+
+<section id="loginPanel" class="panel">
+<h2>Admin Login</h2>
+<p class="muted">Sign in using your existing BestRate administrator account.</p>
+<form id="loginForm">
+<label>Email address</label>
+<input id="email" type="email" required autocomplete="username">
+<label>Password</label>
+<input id="password" type="password" required autocomplete="current-password">
+<button class="primary" type="submit">Login</button>
+</form>
+</section>
+
+<section id="dashboard" class="hidden">
+<div class="panel">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+<div>
+<h2 style="margin:0">Image Approval Queue</h2>
+<p class="muted">Review each photograph before approving it.</p>
+</div>
+<div>
+<button class="primary" id="refreshBtn">Refresh</button>
+<button id="logoutBtn">Logout</button>
+</div>
+</div>
+<h3 id="count">Loading candidates...</h3>
+</div>
+
+<div id="candidateList"></div>
+</section>
+
+<div id="message"></div>
+
+</main>
+
+<script>
+const SUPABASE_URL = "https://jtqpkhqnhtafzzntgkhu.supabase.co";
+const SUPABASE_KEY = "sb_publishable_tdVtX6kDqxYQE3ICAcLMKg_5shleE-Y";
+
+const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+const loginPanel = document.getElementById("loginPanel");
+const dashboard = document.getElementById("dashboard");
+const messageBox = document.getElementById("message");
+const candidateList = document.getElementById("candidateList");
+
+let currentUser = null;
+let busy = false;
+
+function showMessage(message, type) {
+    messageBox.textContent = message;
+    messageBox.className = type;
+    messageBox.style.display = "block";
+}
+
+function hideMessage() {
+    messageBox.style.display = "none";
+}
+
+function showLogin() {
+    currentUser = null;
+    loginPanel.classList.remove("hidden");
+    dashboard.classList.add("hidden");
+}
+
+function showDashboard() {
+    loginPanel.classList.add("hidden");
+    dashboard.classList.remove("hidden");
+}
+
+async function verifyAdmin(user) {
+    if (!user) return false;
+
+    const { data, error } = await db
+        .from("profiles")
+        .select("role")
+        .eq("id", user.id)
+        .maybeSingle();
+
+    if (error) {
+        console.error(error);
+        throw new Error("Unable to verify admin role: " + error.message);
+    }
+
+    return data && data.role === "admin";
+}
+
+async function loadCandidates() {
+    if (!currentUser || busy) return;
+
+    hideMessage();
+    candidateList.textContent = "Loading image candidates...";
+    document.getElementById("count").textContent = "Loading...";
+
+    const { data: candidates, error } = await db
+        .from("product_image_candidates")
+        .select(`
+            id,
+            product_id,
+            source,
+            title,
+            image_url,
+            thumbnail_url,
+            source_page_url,
+            licence,
+            licence_version,
+            licence_url,
+            creator,
+            creator_url,
+            attribution,
+            provider,
+            match_status,
+            admin_review_required,
+            review_notes,
+            created_at
+        `)
+        .eq("match_status", "pending")
+        .eq("admin_review_required", true)
+        .order("created_at", { ascending: false });
+
+    if (error) {
+        candidateList.textContent = "";
+        showMessage("Could not load candidates: " + error.message, "error");
+        return;
+    }
+
+    if (!candidates || candidates.length === 0) {
+        candidateList.textContent = "No pending image candidates.";
+        document.getElementById("count").textContent = "0 pending candidates";
+        return;
+    }
+
+    const productIds = [...new Set(candidates.map(c => c.product_id))];
+
+    const { data: products, error: productError } = await db
+        .from("products")
+        .select("id,name,brand,pack_size,variant_or_specification")
+        .in("id", productIds);
+
+    if (productError) {
+        candidateList.textContent = "";
+        showMessage("Could not load product details: " + productError.message, "error");
+        return;
+    }
+
+    const productMap = new Map((products || []).map(p => [p.id, p]));
+
+    document.getElementById("count").textContent =
+        candidates.length + " pending image candidates";
+
+    candidateList.textContent = "";
+
+    candidates.forEach(candidate => {
+        const product = productMap.get(candidate.product_id);
+        const card = document.createElement("article");
+        card.className = "candidate";
+
+        const imageColumn = document.createElement("div");
+        const img = document.createElement("img");
+        img.alt = "Candidate product image";
+        img.loading = "lazy";
+        img.referrerPolicy = "no-referrer";
+        img.src = candidate.image_url;
+
+        img.onerror = () => {
+            img.alt = "Image preview unavailable";
+            img.removeAttribute("src");
+            img.style.height = "150px";
+        };
+
+        imageColumn.appendChild(img);
+
+        const imageLink = document.createElement("a");
+        imageLink.href = candidate.image_url;
+        imageLink.target = "_blank";
+        imageLink.rel = "noopener noreferrer";
+        imageLink.textContent = "Open original image";
+        imageColumn.appendChild(imageLink);
+
+        const details = document.createElement("div");
+        details.className = "details";
+
+        function addDetail(label, value) {
+            const p = document.createElement("p");
+            const strong = document.createElement("strong");
+            strong.textContent = label + ": ";
+            p.appendChild(strong);
+            p.appendChild(document.createTextNode(value || "Not provided"));
+            details.appendChild(p);
+        }
+
+        addDetail("Product", product ? product.name : "Product details unavailable");
+        addDetail("Brand", product ? product.brand : "");
+        addDetail("Pack size", product ? product.pack_size : "");
+        addDetail("Specification", product ? product.variant_or_specification : "");
+        addDetail("Candidate title", candidate.title);
+        addDetail("Source", candidate.source);
+        addDetail("Licence", candidate.licence);
+        addDetail("Creator", candidate.creator);
+        addDetail("Attribution", candidate.attribution);
+        addDetail("Candidate ID", candidate.id);
+
+        const sourceLink = document.createElement("a");
+        sourceLink.href = candidate.source_page_url;
+        sourceLink.target = "_blank";
+        sourceLink.rel = "noopener noreferrer";
+        sourceLink.textContent = "View source page";
+        details.appendChild(sourceLink);
+
+        if (candidate.licence_url) {
+            const licenceLink = document.createElement("a");
+            licenceLink.href = candidate.licence_url;
+            licenceLink.target = "_blank";
+            licenceLink.rel = "noopener noreferrer";
+            licenceLink.textContent = "View licence";
+            licenceLink.style.marginLeft = "12px";
+            details.appendChild(licenceLink);
+        }
+
+        const warning = document.createElement("p");
+        warning.className = "muted";
+        warning.textContent =
+            "Check that the photograph shows the exact product, brand, package and variant. Also verify that its licence permits the intended use.";
+        details.appendChild(warning);
+
+        const checkboxLabel = document.createElement("label");
+        checkboxLabel.className = "verify";
+
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+
+        const checkboxText = document.createElement("span");
+        checkboxText.textContent =
+            "I have checked the product match and image usage rights.";
+
+        checkboxLabel.append(checkbox, checkboxText);
+        details.appendChild(checkboxLabel);
+
+        const actions = document.createElement("div");
+        actions.className = "actions";
+
+        const approveBtn = document.createElement("button");
+        approveBtn.className = "approve";
+        approveBtn.textContent = "Approve Image";
+        approveBtn.disabled = true;
+
+        checkbox.addEventListener("change", () => {
+            approveBtn.disabled = !checkbox.checked;
+        });
+
+        const rejectBtn = document.createElement("button");
+        rejectBtn.className = "reject";
+        rejectBtn.textContent = "Reject Image";
+
+        approveBtn.addEventListener("click", () => {
+            reviewCandidate(candidate.id, "approved", approveBtn, rejectBtn);
+        });
+
+        rejectBtn.addEventListener("click", () => {
+            reviewCandidate(candidate.id, "rejected", approveBtn, rejectBtn);
+        });
+
+        actions.append(approveBtn, rejectBtn);
+        details.appendChild(actions);
+
+        card.append(imageColumn, details);
+        candidateList.appendChild(card);
+    });
+}
+
+async function reviewCandidate(id, decision, approveBtn, rejectBtn) {
+    if (busy) return;
+
+    const message = decision === "approved"
+        ? "Confirm approval? This will attach the image to the product if it has no existing image."
+        : "Are you sure you want to reject this image?";
+
+    if (!confirm(message)) return;
+
+    busy = true;
+    approveBtn.disabled = true;
+    rejectBtn.disabled = true;
+
+    const { data, error } = await db.rpc("admin_review_product_image", {
+        p_candidate_id: id,
+        p_decision: decision,
+        p_review_notes: decision === "approved"
+            ? "Approved after admin review."
+            : "Rejected after admin review."
+    });
+
+    busy = false;
+
+    if (error) {
+        showMessage("Review failed: " + error.message, "error");
+        approveBtn.disabled = false;
+        rejectBtn.disabled = false;
+        return;
+    }
+
+    showMessage(
+        decision === "approved"
+            ? "Image approved and product updated."
+            : "Image rejected successfully.",
+        "success"
+    );
+
+    await loadCandidates();
+}
+
+document.getElementById("loginForm").addEventListener("submit", async event => {
+    event.preventDefault();
+    hideMessage();
+
+    const email = document.getElementById("email").value.trim();
+    const password = document.getElementById("password").value;
+
+    const { data, error } = await db.auth.signInWithPassword({
+        email,
+        password
+    });
+
+    if (error) {
+        showMessage("Login failed: " + error.message, "error");
+        return;
+    }
+
+    try {
+        const allowed = await verifyAdmin(data.user);
+
+        if (!allowed) {
+            await db.auth.signOut();
+            showMessage("Access denied. This account is not an administrator.", "error");
+            return;
+        }
+
+        currentUser = data.user;
+        showDashboard();
+        await loadCandidates();
+
+    } catch (err) {
+        await db.auth.signOut();
+        showMessage(err.message, "error");
+    }
+});
+
+document.getElementById("refreshBtn").addEventListener("click", loadCandidates);
+
+document.getElementById("logoutBtn").addEventListener("click", async () => {
+    await db.auth.signOut();
+    showLogin();
+    candidateList.textContent = "";
+    hideMessage();
+});
+
+async function restoreSession() {
+    const { data, error } = await db.auth.getSession();
+
+    if (error || !data.session) {
+        showLogin();
+        return;
+    }
+
+    try {
+        const allowed = await verifyAdmin(data.session.user);
+
+        if (!allowed) {
+            await db.auth.signOut();
+            showLogin();
+            showMessage("Access denied. Admin account required.", "error");
+            return;
+        }
+
+        currentUser = data.session.user;
+        showDashboard();
+        await loadCandidates();
+
+    } catch (err) {
+        await db.auth.signOut();
+        showLogin();
+        showMessage(err.message, "error");
+    }
+}
+
+db.auth.onAuthStateChange((event, session) => {
+    if (event === "SIGNED_OUT") {
+        showLogin();
+    }
+});
+
+restoreSession();
+</script>
+</body>
+</html>
