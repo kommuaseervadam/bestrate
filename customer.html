@@ -41,6 +41,7 @@ button:disabled { opacity:.6; cursor:wait; }
 }
 .category-button:hover,.product-button:hover { border-color:#1769aa; background:#f0f7ff; }
 .product-name { font-weight:bold; font-size:17px; }
+.product-brand { color:#123d70; font-size:15px; font-weight:bold; margin-top:7px; }
 .photo-placeholder {
  height:130px; display:flex; flex-direction:column; align-items:center;
  justify-content:center; gap:7px; margin-bottom:10px; border:1px solid #e1e8f0;
@@ -424,7 +425,7 @@ function productPhotoHTML(product) {
 
 function productDetailsHTML(product) {
  const details=[];
- if(product.brand) details.push(`<div class="muted">Brand: ${escapeHTML(product.brand)}</div>`);
+ if(product.brand) details.push(`<div class="product-brand">Brand: ${escapeHTML(product.brand)}</div>`);
  if(product.model) details.push(`<div class="muted">Model: ${escapeHTML(product.model)}</div>`);
  if(product.subcategory) details.push(`<div class="muted">Subcategory: ${escapeHTML(product.subcategory)}</div>`);
  if(product.pack_size) details.push(`<div class="muted">Pack size: ${escapeHTML(product.pack_size)}</div>`);
@@ -434,34 +435,84 @@ function productDetailsHTML(product) {
 
 const PRODUCT_FIELDS = "id,name,brand,model,description,image_url,category_id,subcategory,pack_size,variant_or_specification";
 
-async function loadProducts(category) {
- selectedCategory=category;
- showProducts();
- document.getElementById("category-heading").textContent=category.name;
+/*
+ * Return only approved products that have at least one available listing
+ * from a verified shop. The master products table is never changed.
+ */
+async function loadAvailableProducts(categoryId=null) {
+ const listingRows=[];
+ let offset=0;
+ const listingBatchSize=1000;
+
+ while(true) {
+  const {data:batch,error}=await publicDb.from("provider_listings")
+   .select("id,product_id,provider_id")
+   .eq("is_available",true)
+   .gt("stock_quantity",0)
+   .order("id")
+   .range(offset,offset+listingBatchSize-1);
+
+  if(error) throw new Error("Could not check shop stock: "+error.message);
+  listingRows.push(...(batch||[]));
+  if(!batch || batch.length<listingBatchSize) break;
+  offset+=listingBatchSize;
+ }
+
+ if(!listingRows.length) return [];
+
+ const providerIds=[...new Set(listingRows.map(row=>row.provider_id).filter(Boolean))];
+ const verifiedProviderIds=new Set();
+ const providerBatchSize=500;
+
+ for(let i=0;i<providerIds.length;i+=providerBatchSize) {
+  const batchIds=providerIds.slice(i,i+providerBatchSize);
+  const {data,error}=await publicDb.from("providers")
+   .select("id")
+   .in("id",batchIds)
+   .eq("verification_status","verified");
+  if(error) throw new Error("Could not check verified shops: "+error.message);
+  (data||[]).forEach(provider=>verifiedProviderIds.add(provider.id));
+ }
+
+ const availableProductIds=[...new Set(
+  listingRows
+   .filter(row=>verifiedProviderIds.has(row.provider_id))
+   .map(row=>row.product_id)
+   .filter(Boolean)
+ )];
+
+ if(!availableProductIds.length) return [];
+
+ const products=[];
+ const productBatchSize=200;
+
+ for(let i=0;i<availableProductIds.length;i+=productBatchSize) {
+  const batchIds=availableProductIds.slice(i,i+productBatchSize);
+  let query=publicDb.from("products")
+   .select(PRODUCT_FIELDS)
+   .in("id",batchIds)
+   .eq("approval_status","approved");
+
+  if(categoryId) query=query.eq("category_id",categoryId);
+
+  const {data,error}=await query.order("name");
+  if(error) throw new Error("Could not load available products: "+error.message);
+  products.push(...(data||[]));
+ }
+
+ return products.sort((a,b)=>String(a.name||"").localeCompare(String(b.name||"")));
+}
+
+function renderAvailableProductCards(products,emptyMessage) {
  const container=document.getElementById("products");
  container.innerHTML="";
- showMessage("Loading products...");
- // Supabase may return a maximum of 1,000 rows per request.
- // Fetch in batches so large categories (such as Groceries) are fully displayed.
- let data=[];
- let offset=0;
- const batchSize=1000;
- while(true) {
-  const {data:batch,error}=await publicDb.from("products")
-   .select(PRODUCT_FIELDS)
-   .eq("category_id",category.id)
-   .eq("approval_status","approved")
-   .order("name")
-   .range(offset,offset+batchSize-1);
-  if(error) {
-   showMessage("Could not load products: "+error.message); return;
-  }
-  data=data.concat(batch||[]);
-  if(!batch || batch.length<batchSize) break;
-  offset+=batchSize;
+
+ if(!products.length) {
+  showMessage(emptyMessage);
+  return;
  }
- showMessage(data.length?"":"No approved products in this category yet.");
- data.forEach(product=>{
+
+ products.forEach(product=>{
   const card=document.createElement("div");
   card.className="card";
   card.innerHTML=`
@@ -469,11 +520,32 @@ async function loadProducts(category) {
    <button class="product-button">
     <div class="product-name">${escapeHTML(product.name)}</div>
     ${productDetailsHTML(product)}
-    <div class="muted">View shops and prices →</div>
+    <div class="muted">View available shops and prices →</div>
    </button>`;
   card.querySelector("button").onclick=()=>loadShops(product);
   container.appendChild(card);
  });
+}
+
+async function loadProducts(category) {
+ selectedCategory=category;
+ showProducts();
+ document.getElementById("category-heading").textContent=category.name;
+ document.getElementById("products").innerHTML="";
+ showMessage("Checking which products are currently available in verified shops...");
+
+ try {
+  const products=await loadAvailableProducts(category.id);
+  renderAvailableProductCards(
+   products,
+   "No products in this category are currently available at verified shops."
+  );
+  if(products.length) {
+   showMessage(products.length+" available product(s). Only products with shop stock are shown.");
+  }
+ } catch(error) {
+  showMessage(error.message);
+ }
 }
 
 async function searchProducts() {
@@ -481,53 +553,43 @@ async function searchProducts() {
  const searchMessage=document.getElementById("search-message");
  const rawTerm=input.value.trim();
  const term=rawTerm.replace(/[%_,]/g," ").replace(/\s+/g," ").trim();
+
  if(term.length<2) {
   searchMessage.textContent="Please enter at least 2 characters to search.";
-  input.focus(); return;
- }
- showProducts();
- document.getElementById("category-heading").textContent='Search results for "'+term+'"';
- const container=document.getElementById("products");
- container.innerHTML="";
- searchMessage.textContent="";
- showMessage("Searching approved products...");
- const pattern="%"+term+"%";
- const searchableFields=["name","brand","model","subcategory","pack_size","variant_or_specification"];
- const searchResults=await Promise.all(searchableFields.map(field=>
-  publicDb.from("products").select(PRODUCT_FIELDS)
-   .eq("approval_status","approved").ilike(field,pattern).order("name").limit(50)
- ));
- const failedResult=searchResults.find(result=>result.error);
- if(failedResult) {
-  showMessage("Search failed: "+failedResult.error.message); return;
- }
- const uniqueProducts=new Map();
- searchResults.forEach(result=>{
-  (result.data||[]).forEach(product=>uniqueProducts.set(product.id,product));
- });
- const matches=[...uniqueProducts.values()].sort((a,b)=>
-  String(a.name||"").localeCompare(String(b.name||""))
- );
- if(!matches.length) {
-  showMessage('No approved products found for "'+term+'". Try another product name, brand, subcategory or pack size.');
+  input.focus();
   return;
  }
- matches.forEach(product=>{
-  const card=document.createElement("div");
-  card.className="card";
-  card.innerHTML=`
-   ${productPhotoHTML(product)}
-   <button class="product-button">
-    <div class="product-name">${escapeHTML(product.name)}</div>
-    ${productDetailsHTML(product)}
-    <div class="muted">View all shops and prices →</div>
-   </button>`;
-  card.querySelector("button").onclick=()=>loadShops(product);
-  container.appendChild(card);
- });
- showMessage(matches.length+(matches.length===1
-  ?" matching product found. Select it to compare shops."
-  :" matching products found. Select one to compare shops."));
+
+ showProducts();
+ document.getElementById("category-heading").textContent='Available products for "'+term+'"';
+ document.getElementById("products").innerHTML="";
+ searchMessage.textContent="";
+ showMessage("Checking available products and shop stock...");
+
+ try {
+  const availableProducts=await loadAvailableProducts();
+  const searchableFields=["name","brand","model","subcategory","pack_size","variant_or_specification"];
+  const normalizedTerm=term.toLocaleLowerCase();
+
+  const matches=availableProducts.filter(product=>
+   searchableFields.some(field=>
+    String(product[field]||"").toLocaleLowerCase().includes(normalizedTerm)
+   )
+  );
+
+  renderAvailableProductCards(
+   matches,
+   'No shops currently have an available listing for "'+term+'".'
+  );
+
+  if(matches.length) {
+   showMessage(matches.length+(matches.length===1
+    ?" available product found. Select it to compare shops."
+    :" available products found. Only products with stock at verified shops are shown."));
+  }
+ } catch(error) {
+  showMessage("Search failed: "+error.message);
+ }
 }
 
 /* Load shops and automatically start distance calculation. */
