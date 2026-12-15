@@ -965,14 +965,14 @@ async function loadMyReservations() {
  const providerIds=[...new Set(orders.map(o=>o.provider_id))];
  const [productsResult,providersResult]=await Promise.all([
   publicDb.from("products").select("id,name").in("id",productIds),
-  publicDb.from("providers").select("id,business_name").in("id",providerIds)
+  publicDb.from("providers").select("id,business_name,area,address,latitude,longitude").in("id",providerIds)
  ]);
  if(productsResult.error||providersResult.error) {
   container.textContent="Could not load product or shop details."; return;
  }
 
  const productMap=new Map(productsResult.data.map(p=>[p.id,p.name]));
- const providerMap=new Map(providersResult.data.map(p=>[p.id,p.business_name]));
+ const providerMap=new Map(providersResult.data.map(p=>[p.id,p]));
  container.innerHTML="";
 
  orders.forEach(order=>{
@@ -984,7 +984,26 @@ async function loadMyReservations() {
 
   card.innerHTML=`
    <div class="product-name">${escapeHTML(productMap.get(order.product_id)||"Product")}</div>
-   <p class="muted">Shop: ${escapeHTML(providerMap.get(order.provider_id)||"Shop")}</p>
+   <p class="muted">Shop: ${escapeHTML(providerMap.get(order.provider_id)?.business_name||"Shop")}</p>
+    ${(() => {
+      const provider=providerMap.get(order.provider_id);
+      if(!provider) return '<p class="muted">Shop location is unavailable.</p>';
+      const latitude=Number(provider.latitude);
+      const longitude=Number(provider.longitude);
+      const hasValidCoordinates=
+        provider.latitude!==null&&provider.latitude!==undefined&&
+        provider.longitude!==null&&provider.longitude!==undefined&&
+        Number.isFinite(latitude)&&Number.isFinite(longitude)&&
+        latitude>=-90&&latitude<=90&&longitude>=-180&&longitude<=180;
+      const destination=hasValidCoordinates
+        ? `${latitude},${longitude}`
+        : [provider.business_name,provider.address,provider.area,"Hyderabad, Telangana, India"].filter(Boolean).join(", ");
+      if(!destination) return '<p class="muted">Shop location has not been added yet.</p>';
+      const mapsUrl="https://www.google.com/maps/dir/?api=1&destination="+encodeURIComponent(destination);
+      const locationText=[provider.address,provider.area].filter(Boolean).join(", ");
+      return `<p class="muted">${escapeHTML(locationText||"")}</p>
+        <a class="map-link" href="${mapsUrl}" target="_blank" rel="noopener noreferrer">📍 View shop location &amp; directions on Google Maps</a>`;
+    })()}
    <p>Quantity: ${Number(order.quantity)}</p>
    <p>Original Price: ₹${Number(order.original_unit_price).toFixed(2)}</p>
    <p>BestRate Price: ₹${Number(order.bestrate_unit_price).toFixed(2)}</p>
