@@ -104,10 +104,16 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
   </div>
 
   <div class="card">
-    <h2>My Products and Shop Listings</h2>
-    <p class="muted">This list includes products you submitted and approved catalogue products already listed by your shop.</p>
-    <button class="secondary" onclick="loadMyProducts()">Refresh My Products</button>
-    <div id="my-products">Loading products...</div>
+    <h2>My Shop Listings</h2>
+    <p class="muted">Only products listed by the currently selected shop appear here. Prices, stock and availability belong to this shop only.</p>
+    <button class="secondary" onclick="loadMyProducts()">Refresh Products</button>
+    <div id="my-products">Loading this shop's listings...</div>
+  </div>
+
+  <div class="card">
+    <h2>My Submitted Products</h2>
+    <p class="muted">Products submitted by your owner account appear here for approval tracking. They are not shop listings until you add them to a selected shop.</p>
+    <div id="my-submitted-products">Loading submitted products...</div>
   </div>
 
   <div class="card">
@@ -537,20 +543,27 @@ async function submitProduct(event) {
   }
 }
 
-/* Show products submitted by this owner AND every product listed by this shop. */
+/* Show only listings for the selected shop; show owner submissions separately. */
 async function loadMyProducts() {
   const container = document.getElementById("my-products");
+  const submittedContainer = document.getElementById("my-submitted-products");
   if (!currentUser) {
     container.textContent = "Please log in.";
+    submittedContainer.textContent = "Please log in.";
     return;
   }
-  container.textContent = "Loading your products and shop listings...";
+
+  container.textContent = "Loading this shop's listings...";
+  submittedContainer.textContent = "Loading submitted products...";
+
   try {
+    // Owner-submitted products are approval-tracking records only.
     const { data: ownProducts, error: ownError } = await db.from("products")
       .select("id, name, brand, model, image_url, approval_status, created_at")
       .eq("created_by", currentUser.id).order("created_at", { ascending: false });
     if (ownError) throw ownError;
 
+    // Fetch listings only for the currently selected shop.
     let listings = [];
     if (currentShop) {
       for (let from = 0; ; from += 1000) {
@@ -564,8 +577,7 @@ async function loadMyProducts() {
       }
     }
 
-    const listingMap = new Map(listings.map(listing => [listing.product_id, listing]));
-    const listedIds = [...listingMap.keys()];
+    const listedIds = [...new Set(listings.map(listing => listing.product_id))];
     let listedProducts = [];
     for (let i = 0; i < listedIds.length; i += 500) {
       const idBatch = listedIds.slice(i, i + 500);
@@ -576,47 +588,58 @@ async function loadMyProducts() {
       listedProducts = listedProducts.concat(data || []);
     }
 
-    const productMap = new Map();
-    (ownProducts || []).forEach(product => productMap.set(product.id, product));
-    listedProducts.forEach(product => productMap.set(product.id, product));
-    const allProducts = [...productMap.values()].sort((a, b) =>
-      new Date(b.created_at || 0) - new Date(a.created_at || 0)
-    );
-
-    if (!allProducts.length) {
-      container.textContent = "No products submitted or listed by your shop yet.";
-      return;
+    // Render selected shop's listings only.
+    if (!currentShop) {
+      container.textContent = "Select a shop to view its listings.";
+    } else if (!listedProducts.length) {
+      container.textContent = "This shop has no product listings yet. Use Add Existing BestRate Products to add products.";
+    } else {
+      const listingMap = new Map(listings.map(listing => [listing.product_id, listing]));
+      container.innerHTML = "";
+      listedProducts.forEach(product => {
+        const listing = listingMap.get(product.id);
+        const card = document.createElement("div");
+        card.className = "product-item";
+        const photo = product.image_url && /^https:\/\//i.test(product.image_url)
+          ? `<img class="product-photo" src="${escapeHTML(product.image_url)}" alt="Product photo">` : "";
+        const approved = product.approval_status === "approved";
+        card.innerHTML = `${photo}<strong>${escapeHTML(product.name)}</strong>
+          <p class="muted"><strong>Brand:</strong> ${escapeHTML(product.brand || "Not provided")}<br>
+          <strong>Size / Model:</strong> ${escapeHTML(product.model || "Not provided")}</p>
+          ${approved ? '<span class="status status-approved">APPROVED / LISTED</span>' : '<span class="status">NOT APPROVED</span>'}
+          <p><strong>Original price:</strong> ₹${Number(listing?.original_price || 0).toFixed(2)}</p>
+          <p><strong>BestRate price:</strong> ₹${Number(listing?.bestrate_price || 0).toFixed(2)}</p>
+          <p><strong>Stock:</strong> ${Number(listing?.stock_quantity || 0)}</p>
+          <p><strong>Availability:</strong> ${listing?.is_available ? "Available" : "Not available"}</p>`;
+        container.appendChild(card);
+      });
     }
-    container.innerHTML = "";
-    allProducts.forEach(product => {
-      const card = document.createElement("div");
-      card.className = "product-item";
-      const approved = product.approval_status === "approved";
-      const listing = listingMap.get(product.id);
-      const photo = product.image_url && /^https:\/\//i.test(product.image_url)
-        ? `<img class="product-photo" src="${escapeHTML(product.image_url)}" alt="Product photo">` : "";
-      let detailsHTML = "";
-      if (approved && listing) {
-        detailsHTML = `
-          <p><strong>Original price:</strong> ₹${Number(listing.original_price || 0).toFixed(2)}</p>
-          <p><strong>BestRate price:</strong> ₹${Number(listing.bestrate_price || 0).toFixed(2)}</p>
-          <p><strong>Stock:</strong> ${Number(listing.stock_quantity || 0)}</p>
-          <p><strong>Availability:</strong> ${listing.is_available ? "Available" : "Out of stock"}</p>
-          <span class="status status-approved">APPROVED / LISTED</span>`;
-      } else if (approved) {
-        detailsHTML = `<span class="status status-approved">APPROVED</span>
-          <p class="muted">Approved, but not currently listed by your shop. Find it in the catalogue search above to add prices and stock.</p>`;
-      } else {
-        detailsHTML = `<span class="status">PENDING APPROVAL</span>
-          <p class="muted">Waiting for BestRate Admin approval.</p>`;
-      }
-      card.innerHTML = `${photo}<strong>${escapeHTML(product.name)}</strong>
-        <p class="muted"><strong>Brand:</strong> ${escapeHTML(product.brand || "Not provided")}<br>
-        <strong>Size / Model:</strong> ${escapeHTML(product.model || "Not provided")}</p>${detailsHTML}`;
-      container.appendChild(card);
-    });
+
+    // Render owner-submitted products separately; never imply they are listed by this shop.
+    if (!ownProducts || !ownProducts.length) {
+      submittedContainer.textContent = "You have not submitted any new products.";
+    } else {
+      submittedContainer.innerHTML = "";
+      ownProducts.forEach(product => {
+        const card = document.createElement("div");
+        card.className = "product-item";
+        const approved = product.approval_status === "approved";
+        const photo = product.image_url && /^https:\/\//i.test(product.image_url)
+          ? `<img class="product-photo" src="${escapeHTML(product.image_url)}" alt="Product photo">` : "";
+        const status = approved
+          ? '<span class="status status-approved">APPROVED – CATALOGUE</span><p class="muted">Approved in the BestRate catalogue. To offer it in a shop, select that shop and add a listing using the catalogue search.</p>'
+          : product.approval_status === "rejected"
+            ? '<span class="status">REJECTED</span>'
+            : '<span class="status">PENDING APPROVAL</span><p class="muted">Waiting for BestRate Admin approval.</p>';
+        card.innerHTML = `${photo}<strong>${escapeHTML(product.name)}</strong>
+          <p class="muted"><strong>Brand:</strong> ${escapeHTML(product.brand || "Not provided")}<br>
+          <strong>Size / Model:</strong> ${escapeHTML(product.model || "Not provided")}</p>${status}`;
+        submittedContainer.appendChild(card);
+      });
+    }
   } catch (error) {
-    container.textContent = "Could not load your products: " + error.message;
+    container.textContent = "Could not load shop listings: " + error.message;
+    submittedContainer.textContent = "Could not load submitted products: " + error.message;
   }
 }
 
