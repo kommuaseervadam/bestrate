@@ -31,6 +31,15 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 #selected-catalogue-product { border: 1px solid #176b45; border-radius: 8px; padding: 14px; margin-top: 14px; background: #f8fcf9; }
 .hidden { display: none !important; }
 </style>
+
+<meta name="theme-color" content="#123d70">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="BestRate">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+<link rel="apple-touch-icon" href="./icons/icon-192.png">
 </head>
 <body>
 <div class="container">
@@ -759,6 +768,16 @@ async function initialize() {
   }
 }
 initialize();
+</script>
+
+<script>
+// BestRate PWA: register the service worker without changing the existing app logic.
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('./service-worker.js')
+      .catch(function (error) { console.warn('BestRate offline support could not be enabled:', error); });
+  });
+}
 </script>
 </body>
 </html>
