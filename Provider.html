@@ -448,8 +448,10 @@ async function addSelectedCatalogueProduct() {
   button.disabled = true;
   button.textContent = "Saving listing...";
   try {
+    const listedProductName = selectedCatalogueProduct.name;
+    const selectedShopName = currentShop?.business_name || "your selected shop";
     await saveShopListing(selectedCatalogueProduct.id, originalPrice, bestRatePrice, stock);
-    setCatalogueMessage("Success! " + selectedCatalogueProduct.name + " has been added to your shop.", "success-message");
+    setCatalogueMessage("APPROVED – LISTED: " + listedProductName + " is now listed in " + selectedShopName + ". Its price, stock and availability are saved for this shop only.", "success-message");
     clearSelectedCatalogueProduct();
     await loadMyProducts();
   } catch (error) {
