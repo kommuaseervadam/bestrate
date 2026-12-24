@@ -682,11 +682,17 @@ async function loadReservations() {
 }
 
 async function updateReservation(id, status, button) {
+  if (!currentShop) {
+    alert("Please select a shop first.");
+    return;
+  }
+  const selectedShopId = currentShop.id;
   if (!confirm("Are you sure you want to " + status + " this reservation?")) return;
   button.disabled = true;
   const expectedCurrentStatus = status === "collected" ? "confirmed" : "pending";
   const { data, error } = await db.from("reservations")
-    .update({ status }).eq("id", id).eq("status", expectedCurrentStatus)
+    .update({ status }).eq("id", id).eq("provider_id", selectedShopId)
+    .eq("status", expectedCurrentStatus)
     .select("id").maybeSingle();
   if (error) {
     alert("Update failed: " + error.message);
