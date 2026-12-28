@@ -1,0 +1,30 @@
+BESTRATE PROVIDER APP - INSTALLATION
+
+FILES
+- provider.html (complete updated provider dashboard)
+- provider.webmanifest (app name, icon and install settings)
+- service-worker.js (PWA caching and offline app shell)
+- provider-icon-192.png
+- provider-icon-512.png
+
+GITHUB PAGES UPLOAD
+1. Open your BestRate GitHub repository.
+2. Open the existing "bestrate" folder.
+3. Replace the existing provider.html with this provider.html.
+4. Upload the other four files into the SAME "bestrate" folder.
+5. Keep customer.html and the existing index.html unchanged.
+6. Commit the changes.
+
+OPEN AND INSTALL
+1. On Android, open:
+   https://kommuaseervadam.github.io/bestrate/provider.html
+2. Use Chrome. Wait for the page to finish loading.
+3. Open Chrome's three-dot menu.
+4. Tap "Install app" or "Add to Home screen".
+5. Confirm the installation. The Provider App will appear separately from the Customer App.
+
+IMPORTANT
+- This keeps the existing Supabase project and provider dashboard workflows.
+- No Google Play Store account or paid hosting is needed for this PWA.
+- The app shell can load from cache, but login, product data, listings and reservations need an internet connection and Supabase availability.
+- Do not upload the Supabase service_role key. The current file uses the publishable key.
