@@ -1,7 +1,7 @@
 {
   "id": "/bestrate/provider-app/",
   "name": "BestRate Provider App",
-  "short_name": "BestRate Provider",
+  "short_name": "BR Provider",
   "description": "Manage your BestRate shop, product listings and customer reservations.",
   "lang": "en-IN",
   "start_url": "/bestrate/provider-app/",
