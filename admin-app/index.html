@@ -7,7 +7,6 @@
 <meta name="theme-color" content="#176b45">
 <title>BestRate Admin App</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#f2f6f3;color:#203329;font-family:Arial,sans-serif}
@@ -18,7 +17,7 @@ main{max-width:1100px;margin:25px auto;padding:0 15px}
 .panel,.application{background:white;border:1px solid #e0e9e2;border-radius:12px;padding:20px;margin-bottom:16px}
 h2{margin-top:0}
 label{display:block;margin:13px 0 6px;font-weight:bold}
-input{width:100%;padding:12px;border:1px solid #ccd8ce;border-radius:8px;font-size:15px}
+input,select{width:100%;padding:12px;border:1px solid #ccd8ce;border-radius:8px;font-size:15px;background:white}
 button{padding:11px 17px;border:0;border-radius:8px;font-weight:bold;cursor:pointer;margin:6px 5px 0 0}
 button:disabled{opacity:.6;cursor:not-allowed}
 .primary{background:#176b45;color:white}
@@ -35,9 +34,14 @@ button:disabled{opacity:.6;cursor:not-allowed}
 .stat .number{font-size:30px;font-weight:bold;color:#176b45}
 .stat .note{font-size:12px;color:#68776d;margin-top:7px}
 .application h3{margin-top:0}
+.filters{display:grid;grid-template-columns:2fr 1fr;gap:12px;margin:15px 0}
+.status{display:inline-block;padding:5px 9px;border-radius:20px;font-size:12px;font-weight:bold;text-transform:uppercase}
+.status.pending{background:#fff2d7;color:#8a5a00}
+.status.verified{background:#e0f4e6;color:#176b45}
+.status.rejected{background:#ffe8e8;color:#a32626}
+@media(max-width:550px){.filters{grid-template-columns:1fr}}
 </style>
 </head>
-
 <body>
 
 <header>
@@ -49,13 +53,10 @@ button:disabled{opacity:.6;cursor:not-allowed}
 
 <section id="loginPanel" class="panel">
 <h2>Admin Login</h2>
-
 <label>Email Address</label>
 <input id="email" type="email" placeholder="Admin email">
-
 <label>Password</label>
 <input id="password" type="password" placeholder="Admin password">
-
 <button class="primary" id="loginBtn">Login</button>
 <div id="loginMessage" class="message">Sign in with your existing BestRate admin account.</div>
 </section>
@@ -71,43 +72,48 @@ button:disabled{opacity:.6;cursor:not-allowed}
 </div>
 
 <div class="stats">
-
 <div class="stat">
 <h3>Total Providers</h3>
 <div class="number" id="totalProviders">—</div>
 <div class="note">All registered providers</div>
 </div>
-
 <div class="stat">
 <h3>Verified Providers</h3>
 <div class="number" id="verifiedProviders">—</div>
 <div class="note">Approved providers</div>
 </div>
-
 <div class="stat">
 <h3>Pending Providers</h3>
 <div class="number" id="pendingProviders">—</div>
 <div class="note">Awaiting approval</div>
 </div>
-
 <div class="stat">
 <h3>Total Products</h3>
 <div class="number" id="totalProducts">—</div>
 <div class="note">Products in catalogue</div>
 </div>
-
 <div class="stat">
 <h3>Total Reservations</h3>
 <div class="number" id="totalReservations">—</div>
 <div class="note">Customer reservations</div>
 </div>
-
 </div>
 
 <div class="panel">
-<h2>Provider Applications</h2>
-<p class="muted">Review and approve or reject pending applications.</p>
-<div id="providerMessage" class="message">Loading...</div>
+<h2>Provider Management</h2>
+<p class="muted">View and manage all registered shops and service providers.</p>
+
+<div class="filters">
+<input id="providerSearch" type="search" placeholder="Search business, owner or phone">
+<select id="statusFilter">
+<option value="all">All Providers</option>
+<option value="pending">Pending</option>
+<option value="verified">Verified</option>
+<option value="rejected">Rejected</option>
+</select>
+</div>
+
+<div id="providerMessage" class="message">Loading providers...</div>
 <div id="providerList"></div>
 </div>
 
@@ -118,12 +124,10 @@ button:disabled{opacity:.6;cursor:not-allowed}
 const SUPABASE_URL = "https://jtqpkhqnhtafzzntgkhu.supabase.co";
 const SUPABASE_KEY = "sb_publishable_tdVtX6kDqxYQE3ICAcLMKg_5shleE-Y";
 
-const db = window.supabase.createClient(
-  SUPABASE_URL,
-  SUPABASE_KEY
-);
-
+const db = window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 const $ = id => document.getElementById(id);
+
+let allProviders = [];
 
 function safe(value){
   return String(value ?? "-").replace(/[&<>"']/g,c=>({
@@ -145,10 +149,7 @@ async function login(){
   $("loginMessage").textContent="Signing in...";
 
   try{
-    const {data,error}=await db.auth.signInWithPassword({
-      email,password
-    });
-
+    const {data,error}=await db.auth.signInWithPassword({email,password});
     if(error) throw error;
 
     const {data:profile,error:profileError}=await db
@@ -166,9 +167,7 @@ async function login(){
 
     $("loginPanel").classList.add("hidden");
     $("dashboard").classList.remove("hidden");
-
-    $("welcome").textContent=
-      "Welcome, "+(profile.full_name || data.user.email);
+    $("welcome").textContent="Welcome, "+(profile.full_name || data.user.email);
 
     await loadDashboard();
 
@@ -181,15 +180,9 @@ async function login(){
 
 async function getCount(table,statusColumn,statusValue){
   let query=db.from(table).select("id",{count:"exact",head:true});
-
-  if(statusColumn){
-    query=query.eq(statusColumn,statusValue);
-  }
-
+  if(statusColumn) query=query.eq(statusColumn,statusValue);
   const {count,error}=await query;
-
   if(error) throw error;
-
   return count ?? 0;
 }
 
@@ -204,63 +197,97 @@ async function loadDashboard(){
     ["totalReservations","reservations",null,null]
   ];
 
-  const results=await Promise.all(
-    jobs.map(async job=>{
-      try{
-        const count=await getCount(job[1],job[2],job[3]);
-        return {id:job[0],count,error:null};
-      }catch(error){
-        return {id:job[0],count:null,error:error.message};
-      }
-    })
-  );
+  const results=await Promise.all(jobs.map(async job=>{
+    try{
+      const count=await getCount(job[1],job[2],job[3]);
+      return {id:job[0],count,error:null};
+    }catch(error){
+      return {id:job[0],count:null,error:error.message};
+    }
+  }));
 
   let errors=[];
-
   results.forEach(result=>{
-    $(result.id).textContent=
-      result.count===null ? "Error" : result.count;
-
-    if(result.error){
-      errors.push(result.id+": "+result.error);
-    }
+    $(result.id).textContent=result.count===null ? "Error" : result.count;
+    if(result.error) errors.push(result.id+": "+result.error);
   });
 
   $("statsMessage").textContent=errors.length
-    ? "Some dashboard figures could not be loaded: "+errors.join(" | ")
+    ? "Some figures could not be loaded: "+errors.join(" | ")
     : "Dashboard figures updated successfully.";
 
   await loadProviders();
 }
 
 async function loadProviders(){
-  $("providerMessage").textContent="Loading applications...";
+  $("providerMessage").textContent="Loading all providers...";
   $("providerList").innerHTML="";
 
   const {data,error}=await db
     .from("providers")
     .select("*")
-    .eq("verification_status","pending")
     .order("created_at",{ascending:false});
 
   if(error){
-    $("providerMessage").textContent=
-      "Unable to load applications: "+error.message;
+    allProviders=[];
+    $("providerMessage").textContent="Unable to load providers: "+error.message;
     return;
   }
 
-  if(!data || data.length===0){
-    $("providerMessage").textContent=
-      "No pending provider applications.";
-    return;
-  }
+  allProviders=data || [];
+  renderProviders();
+}
+
+function renderProviders(){
+  const search=$("providerSearch").value.trim().toLowerCase();
+  const status=$("statusFilter").value;
+
+  const filtered=allProviders.filter(provider=>{
+    const matchesStatus=status==="all" ||
+      provider.verification_status===status;
+
+    const searchable=[
+      provider.business_name,
+      provider.owner_name,
+      provider.phone,
+      provider.area,
+      provider.address
+    ].join(" ").toLowerCase();
+
+    return matchesStatus && searchable.includes(search);
+  });
+
+  $("providerList").innerHTML="";
 
   $("providerMessage").textContent=
-    "Pending applications: "+data.length;
+    "Showing "+filtered.length+" of "+allProviders.length+" providers.";
 
-  data.forEach(provider=>{
+  if(filtered.length===0){
+    $("providerList").innerHTML=
+      '<div class="message">No providers match your search or filter.</div>';
+    return;
+  }
+
+  filtered.forEach(provider=>{
     const card=document.createElement("div");
     card.className="application";
+
+    const currentStatus=provider.verification_status || "unknown";
+    const statusClass=["pending","verified","rejected"].includes(currentStatus)
+      ? currentStatus : "";
+
+    let actions="";
+
+    if(currentStatus==="pending"){
+      actions=`
+        <button class="approve" data-action="verified">Approve Provider</button>
+        <button class="reject" data-action="rejected">Reject Application</button>`;
+    }else if(currentStatus==="rejected"){
+      actions=`
+        <button class="approve" data-action="verified">Approve Provider</button>`;
+    }else if(currentStatus==="verified"){
+      actions='<p class="muted">This provider is verified.</p>';
+    }
 
     card.innerHTML=`
       <h3>${safe(provider.business_name)}</h3>
@@ -268,46 +295,41 @@ async function loadProviders(){
         <b>Owner:</b> ${safe(provider.owner_name)}<br>
         <b>Business Type:</b> ${safe(provider.provider_type)}<br>
         <b>Phone:</b> ${safe(provider.phone)}<br>
+        <b>Area:</b> ${safe(provider.area)}<br>
         <b>Address:</b> ${safe(provider.address)}<br>
-        <b>Status:</b> PENDING<br>
-        <b>Application ID:</b> ${safe(provider.id)}
+        <b>Status:</b>
+        <span class="status ${statusClass}">${safe(currentStatus)}</span><br>
+        <b>Provider ID:</b> ${safe(provider.id)}
       </div>
-      <button class="approve">Approve</button>
-      <button class="reject">Reject</button>
+      ${actions}
     `;
 
-    card.querySelector(".approve").onclick=()=>{
-      updateProvider(provider.id,"verified");
-    };
-
-    card.querySelector(".reject").onclick=()=>{
-      updateProvider(provider.id,"rejected");
-    };
+    card.querySelectorAll("[data-action]").forEach(button=>{
+      button.onclick=()=>{
+        updateProvider(provider.id,button.dataset.action);
+      };
+    });
 
     $("providerList").appendChild(card);
   });
 }
 
 async function updateProvider(id,status){
-  const action=status==="verified"?"approve":"reject";
+  const action=status==="verified" ? "approve" : "reject";
 
-  if(!confirm("Are you sure you want to "+action+" this application?")){
+  if(!confirm("Are you sure you want to "+action+" this provider?")){
     return;
   }
 
-  $("providerMessage").textContent="Updating application...";
+  $("providerMessage").textContent="Updating provider status...";
 
-  const {error}=await db.rpc(
-    "admin_set_provider_status",
-    {
-      p_provider_id:id,
-      p_new_status:status
-    }
-  );
+  const {error}=await db.rpc("admin_set_provider_status",{
+    p_provider_id:id,
+    p_new_status:status
+  });
 
   if(error){
-    $("providerMessage").textContent=
-      "Update failed: "+error.message;
+    $("providerMessage").textContent="Update failed: "+error.message;
     return;
   }
 
@@ -317,7 +339,7 @@ async function updateProvider(id,status){
 
 async function logout(){
   await db.auth.signOut();
-
+  allProviders=[];
   $("dashboard").classList.add("hidden");
   $("loginPanel").classList.remove("hidden");
   $("password").value="";
@@ -327,6 +349,8 @@ async function logout(){
 $("loginBtn").onclick=login;
 $("refreshBtn").onclick=loadDashboard;
 $("logoutBtn").onclick=logout;
+$("providerSearch").oninput=renderProviders;
+$("statusFilter").onchange=renderProviders;
 </script>
 
 </body>
