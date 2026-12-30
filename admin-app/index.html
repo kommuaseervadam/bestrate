@@ -7,18 +7,20 @@
 <meta name="theme-color" content="#176b45">
 <title>BestRate Admin App</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#f2f6f3;color:#203329;font-family:Arial,sans-serif}
 header{background:#176b45;color:white;padding:22px}
 header h1{margin:0;font-size:25px}
 header p{margin:7px 0 0}
-main{max-width:950px;margin:25px auto;padding:0 15px}
+main{max-width:1100px;margin:25px auto;padding:0 15px}
 .panel,.application{background:white;border:1px solid #e0e9e2;border-radius:12px;padding:20px;margin-bottom:16px}
 h2{margin-top:0}
 label{display:block;margin:13px 0 6px;font-weight:bold}
 input{width:100%;padding:12px;border:1px solid #ccd8ce;border-radius:8px;font-size:15px}
 button{padding:11px 17px;border:0;border-radius:8px;font-weight:bold;cursor:pointer;margin:6px 5px 0 0}
+button:disabled{opacity:.6;cursor:not-allowed}
 .primary{background:#176b45;color:white}
 .approve{background:#e0f4e6;color:#176b45}
 .reject{background:#ffe8e8;color:#a32626}
@@ -27,8 +29,15 @@ button{padding:11px 17px;border:0;border-radius:8px;font-weight:bold;cursor:poin
 .details{line-height:1.8;overflow-wrap:anywhere}
 .hidden{display:none}
 .muted{color:#68776d;font-size:13px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:14px;margin:18px 0}
+.stat{background:#fff;border:1px solid #e0e9e2;border-radius:12px;padding:18px}
+.stat h3{font-size:14px;color:#68776d;margin:0 0 12px}
+.stat .number{font-size:30px;font-weight:bold;color:#176b45}
+.stat .note{font-size:12px;color:#68776d;margin-top:7px}
+.application h3{margin-top:0}
 </style>
 </head>
+
 <body>
 
 <header>
@@ -56,8 +65,43 @@ button{padding:11px 17px;border:0;border-radius:8px;font-weight:bold;cursor:poin
 <div class="panel">
 <h2>Admin Dashboard</h2>
 <p id="welcome"></p>
-<button class="primary" id="refreshBtn">Refresh Applications</button>
+<button class="primary" id="refreshBtn">Refresh Dashboard</button>
 <button class="secondary" id="logoutBtn">Logout</button>
+<div id="statsMessage" class="muted"></div>
+</div>
+
+<div class="stats">
+
+<div class="stat">
+<h3>Total Providers</h3>
+<div class="number" id="totalProviders">—</div>
+<div class="note">All registered providers</div>
+</div>
+
+<div class="stat">
+<h3>Verified Providers</h3>
+<div class="number" id="verifiedProviders">—</div>
+<div class="note">Approved providers</div>
+</div>
+
+<div class="stat">
+<h3>Pending Providers</h3>
+<div class="number" id="pendingProviders">—</div>
+<div class="note">Awaiting approval</div>
+</div>
+
+<div class="stat">
+<h3>Total Products</h3>
+<div class="number" id="totalProducts">—</div>
+<div class="note">Products in catalogue</div>
+</div>
+
+<div class="stat">
+<h3>Total Reservations</h3>
+<div class="number" id="totalReservations">—</div>
+<div class="note">Customer reservations</div>
+</div>
+
 </div>
 
 <div class="panel">
@@ -126,13 +170,67 @@ async function login(){
     $("welcome").textContent=
       "Welcome, "+(profile.full_name || data.user.email);
 
-    await loadProviders();
+    await loadDashboard();
 
   }catch(error){
     $("loginMessage").textContent=error.message;
   }finally{
     $("loginBtn").disabled=false;
   }
+}
+
+async function getCount(table,statusColumn,statusValue){
+  let query=db.from(table).select("id",{count:"exact",head:true});
+
+  if(statusColumn){
+    query=query.eq(statusColumn,statusValue);
+  }
+
+  const {count,error}=await query;
+
+  if(error) throw error;
+
+  return count ?? 0;
+}
+
+async function loadDashboard(){
+  $("statsMessage").textContent="Updating dashboard figures...";
+
+  const jobs=[
+    ["totalProviders","providers",null,null],
+    ["verifiedProviders","providers","verification_status","verified"],
+    ["pendingProviders","providers","verification_status","pending"],
+    ["totalProducts","products",null,null],
+    ["totalReservations","reservations",null,null]
+  ];
+
+  const results=await Promise.all(
+    jobs.map(async job=>{
+      try{
+        const count=await getCount(job[1],job[2],job[3]);
+        return {id:job[0],count,error:null};
+      }catch(error){
+        return {id:job[0],count:null,error:error.message};
+      }
+    })
+  );
+
+  let errors=[];
+
+  results.forEach(result=>{
+    $(result.id).textContent=
+      result.count===null ? "Error" : result.count;
+
+    if(result.error){
+      errors.push(result.id+": "+result.error);
+    }
+  });
+
+  $("statsMessage").textContent=errors.length
+    ? "Some dashboard figures could not be loaded: "+errors.join(" | ")
+    : "Dashboard figures updated successfully.";
+
+  await loadProviders();
 }
 
 async function loadProviders(){
@@ -214,11 +312,12 @@ async function updateProvider(id,status){
   }
 
   alert("Provider "+action+"d successfully.");
-  await loadProviders();
+  await loadDashboard();
 }
 
 async function logout(){
   await db.auth.signOut();
+
   $("dashboard").classList.add("hidden");
   $("loginPanel").classList.remove("hidden");
   $("password").value="";
@@ -226,10 +325,9 @@ async function logout(){
 }
 
 $("loginBtn").onclick=login;
-$("refreshBtn").onclick=loadProviders;
+$("refreshBtn").onclick=loadDashboard;
 $("logoutBtn").onclick=logout;
 </script>
 
 </body>
 </html>
-
