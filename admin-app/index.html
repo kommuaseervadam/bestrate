@@ -7,7 +7,6 @@
 <meta name="theme-color" content="#176b45">
 <title>BestRate Admin App</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#f2f6f3;color:#203329;font-family:Arial,sans-serif}
@@ -42,12 +41,15 @@ button:disabled{opacity:.6;cursor:not-allowed}
 .status.verified,.status.approved{background:#e0f4e6;color:#176b45}
 .status.rejected{background:#ffe8e8;color:#a32626}
 .section-title{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.category-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border:1px solid #e0e9e2;border-radius:9px;padding:13px;margin:10px 0}
+.category-name{font-weight:bold;overflow-wrap:anywhere}
+.category-actions{display:flex;gap:5px;flex-wrap:wrap}
+.add-category{display:grid;grid-template-columns:2fr 1fr;gap:10px;align-items:end}
 @media(max-width:650px){
- .filters,.product-filters{grid-template-columns:1fr}
+.filters,.product-filters,.add-category{grid-template-columns:1fr}
 }
 </style>
 </head>
-
 <body>
 
 <header>
@@ -56,7 +58,6 @@ button:disabled{opacity:.6;cursor:not-allowed}
 </header>
 
 <main>
-
 <section id="loginPanel" class="panel">
 <h2>Admin Login</h2>
 <label>Email Address</label>
@@ -68,7 +69,6 @@ button:disabled{opacity:.6;cursor:not-allowed}
 </section>
 
 <section id="dashboard" class="hidden">
-
 <div class="panel">
 <h2>Admin Dashboard</h2>
 <p id="welcome"></p>
@@ -78,31 +78,11 @@ button:disabled{opacity:.6;cursor:not-allowed}
 </div>
 
 <div class="stats">
-<div class="stat">
-<h3>Total Providers</h3>
-<div class="number" id="totalProviders">—</div>
-<div class="note">All registered providers</div>
-</div>
-<div class="stat">
-<h3>Verified Providers</h3>
-<div class="number" id="verifiedProviders">—</div>
-<div class="note">Approved providers</div>
-</div>
-<div class="stat">
-<h3>Pending Providers</h3>
-<div class="number" id="pendingProviders">—</div>
-<div class="note">Awaiting approval</div>
-</div>
-<div class="stat">
-<h3>Total Products</h3>
-<div class="number" id="totalProducts">—</div>
-<div class="note">Products in catalogue</div>
-</div>
-<div class="stat">
-<h3>Total Reservations</h3>
-<div class="number" id="totalReservations">—</div>
-<div class="note">Customer reservations</div>
-</div>
+<div class="stat"><h3>Total Providers</h3><div class="number" id="totalProviders">—</div><div class="note">All registered providers</div></div>
+<div class="stat"><h3>Verified Providers</h3><div class="number" id="verifiedProviders">—</div><div class="note">Approved providers</div></div>
+<div class="stat"><h3>Pending Providers</h3><div class="number" id="pendingProviders">—</div><div class="note">Awaiting approval</div></div>
+<div class="stat"><h3>Total Products</h3><div class="number" id="totalProducts">—</div><div class="note">Products in catalogue</div></div>
+<div class="stat"><h3>Total Reservations</h3><div class="number" id="totalReservations">—</div><div class="note">Customer reservations</div></div>
 </div>
 
 <!-- PROVIDER MANAGEMENT -->
@@ -112,7 +92,6 @@ button:disabled{opacity:.6;cursor:not-allowed}
 <button class="secondary" id="providerRefreshBtn">Refresh Providers</button>
 </div>
 <p class="muted">View and manage all registered shops and service providers.</p>
-
 <div class="filters">
 <input id="providerSearch" type="search" placeholder="Search business, owner or phone">
 <select id="statusFilter">
@@ -122,7 +101,6 @@ button:disabled{opacity:.6;cursor:not-allowed}
 <option value="rejected">Rejected</option>
 </select>
 </div>
-
 <div id="providerMessage" class="message">Providers will load after login.</div>
 <div id="providerList"></div>
 </div>
@@ -133,16 +111,10 @@ button:disabled{opacity:.6;cursor:not-allowed}
 <h2>Product Management</h2>
 <button class="secondary" id="productRefreshBtn">Refresh Products</button>
 </div>
-
 <p class="muted">Review the BestRate catalogue and approve or reject products.</p>
-
 <div class="product-filters">
 <input id="productSearch" type="search" placeholder="Search product, brand or model">
-
-<select id="categoryFilter">
-<option value="all">All Categories</option>
-</select>
-
+<select id="categoryFilter"><option value="all">All Categories</option></select>
 <select id="productStatusFilter">
 <option value="all">All Approval Statuses</option>
 <option value="pending">Pending</option>
@@ -150,454 +122,412 @@ button:disabled{opacity:.6;cursor:not-allowed}
 <option value="rejected">Rejected</option>
 </select>
 </div>
-
 <div id="productMessage" class="message">Products will load after login.</div>
 <div id="productList"></div>
+</div>
+
+<!-- CATEGORY MANAGEMENT -->
+<div class="panel">
+<div class="section-title">
+<h2>Category Management</h2>
+<button class="secondary" id="categoryRefreshBtn">Refresh Categories</button>
+</div>
+<p class="muted">View, add and rename product categories. Categories used by products cannot be deleted.</p>
+
+<div class="add-category">
+<div>
+<label for="newCategoryName">New Category Name</label>
+<input id="newCategoryName" type="text" maxlength="100" placeholder="Enter category name">
+</div>
+<button class="primary" id="addCategoryBtn">Add Category</button>
+</div>
+
+<div id="categoryMessage" class="message">Categories will load after login.</div>
+<div id="categoryList"></div>
 </div>
 
 </section>
 </main>
 
 <script>
-const SUPABASE_URL = "https://jtqpkhqnhtafzzntgkhu.supabase.co";
-const SUPABASE_KEY = "sb_publishable_tdVtX6kDqxYQE3ICAcLMKg_5shleE-Y";
+const SUPABASE_URL="https://jtqpkhqnhtafzzntgkhu.supabase.co";
+const SUPABASE_KEY="sb_publishable_tdVtX6kDqxYQE3ICAcLMKg_5shleE-Y";
+const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+const $=id=>document.getElementById(id);
 
-const db = window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
-const $ = id => document.getElementById(id);
-
-let allProviders = [];
-let allProducts = [];
-let allCategories = [];
+let allProviders=[];
+let allProducts=[];
+let allCategories=[];
 
 function safe(value){
-  return String(value ?? "-").replace(/[&<>"']/g,c=>({
-    "&":"&amp;","<":"&lt;",">":"&gt;",
-    '"':"&quot;","'":"&#39;"
-  }[c]));
+ return String(value??"-").replace(/[&<>"']/g,c=>({
+  "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+ }[c]));
 }
 
 async function login(){
-  const email=$("email").value.trim();
-  const password=$("password").value;
-
-  if(!email || !password){
-    $("loginMessage").textContent="Enter email and password.";
-    return;
+ const email=$("email").value.trim();
+ const password=$("password").value;
+ if(!email||!password){
+  $("loginMessage").textContent="Enter email and password.";
+  return;
+ }
+ $("loginBtn").disabled=true;
+ $("loginMessage").textContent="Signing in...";
+ try{
+  const {data,error}=await db.auth.signInWithPassword({email,password});
+  if(error)throw error;
+  const {data:profile,error:profileError}=await db.from("profiles")
+   .select("full_name,role").eq("id",data.user.id).single();
+  if(profileError)throw profileError;
+  if(profile.role!=="admin"){
+   await db.auth.signOut();
+   throw new Error("Access denied. Admin account required.");
   }
-
-  $("loginBtn").disabled=true;
-  $("loginMessage").textContent="Signing in...";
-
-  try{
-    const {data,error}=await db.auth.signInWithPassword({email,password});
-    if(error) throw error;
-
-    const {data:profile,error:profileError}=await db
-      .from("profiles")
-      .select("full_name,role")
-      .eq("id",data.user.id)
-      .single();
-
-    if(profileError) throw profileError;
-
-    if(profile.role!=="admin"){
-      await db.auth.signOut();
-      throw new Error("Access denied. Admin account required.");
-    }
-
-    $("loginPanel").classList.add("hidden");
-    $("dashboard").classList.remove("hidden");
-    $("welcome").textContent="Welcome, "+(profile.full_name || data.user.email);
-
-    await loadDashboard();
-
-  }catch(error){
-    $("loginMessage").textContent=error.message;
-  }finally{
-    $("loginBtn").disabled=false;
-  }
+  $("loginPanel").classList.add("hidden");
+  $("dashboard").classList.remove("hidden");
+  $("welcome").textContent="Welcome, "+(profile.full_name||data.user.email);
+  await loadDashboard();
+ }catch(error){
+  $("loginMessage").textContent=error.message;
+ }finally{
+  $("loginBtn").disabled=false;
+ }
 }
 
 async function getCount(table,statusColumn,statusValue){
-  let query=db.from(table).select("id",{count:"exact",head:true});
-  if(statusColumn) query=query.eq(statusColumn,statusValue);
-
-  const {count,error}=await query;
-  if(error) throw error;
-
-  return count ?? 0;
-}
-
-async function loadDashboard(){
-  $("statsMessage").textContent="Updating dashboard figures...";
-
-  const jobs=[
-    ["totalProviders","providers",null,null],
-    ["verifiedProviders","providers","verification_status","verified"],
-    ["pendingProviders","providers","verification_status","pending"],
-    ["totalProducts","products",null,null],
-    ["totalReservations","reservations",null,null]
-  ];
-
-  const results=await Promise.all(jobs.map(async job=>{
-    try{
-      const count=await getCount(job[1],job[2],job[3]);
-      return {id:job[0],count,error:null};
-    }catch(error){
-      return {id:job[0],count:null,error:error.message};
-    }
-  }));
-
-  let errors=[];
-
-  results.forEach(result=>{
-    $(result.id).textContent=result.count===null ? "Error" : result.count;
-    if(result.error) errors.push(result.id+": "+result.error);
-  });
-
-  $("statsMessage").textContent=errors.length
-    ? "Some figures could not be loaded: "+errors.join(" | ")
-    : "Dashboard figures updated successfully.";
-
-  await Promise.all([
-    loadProviders(),
-    loadCategories(),
-    loadProducts()
-  ]);
-}
-
-/* PROVIDER MANAGEMENT */
-
-async function loadProviders(){
-  $("providerMessage").textContent="Loading all providers...";
-  $("providerList").innerHTML="";
-
-  const {data,error}=await db
-    .from("providers")
-    .select("*")
-    .order("created_at",{ascending:false});
-
-  if(error){
-    allProviders=[];
-    $("providerMessage").textContent="Unable to load providers: "+error.message;
-    return;
-  }
-
-  allProviders=data || [];
-  renderProviders();
-}
-
-function renderProviders(){
-  const search=$("providerSearch").value.trim().toLowerCase();
-  const status=$("statusFilter").value;
-
-  const filtered=allProviders.filter(provider=>{
-    const matchesStatus=status==="all" ||
-      provider.verification_status===status;
-
-    const searchable=[
-      provider.business_name,
-      provider.owner_name,
-      provider.phone,
-      provider.area,
-      provider.address
-    ].join(" ").toLowerCase();
-
-    return matchesStatus && searchable.includes(search);
-  });
-
-  $("providerList").innerHTML="";
-  $("providerMessage").textContent=
-    "Showing "+filtered.length+" of "+allProviders.length+" providers.";
-
-  if(filtered.length===0){
-    $("providerList").innerHTML=
-      '<div class="message">No providers match your search or filter.</div>';
-    return;
-  }
-
-  filtered.forEach(provider=>{
-    const card=document.createElement("div");
-    card.className="application";
-
-    const currentStatus=provider.verification_status || "unknown";
-    const statusClass=["pending","verified","rejected"].includes(currentStatus)
-      ? currentStatus : "";
-
-    let actions="";
-
-    if(currentStatus==="pending"){
-      actions=`
-        <button class="approve" data-action="verified">Approve Provider</button>
-        <button class="reject" data-action="rejected">Reject Application</button>`;
-    }else if(currentStatus==="rejected"){
-      actions=`
-        <button class="approve" data-action="verified">Approve Provider</button>`;
-    }else if(currentStatus==="verified"){
-      actions='<p class="muted">This provider is verified.</p>';
-    }
-
-    card.innerHTML=`
-      <h3>${safe(provider.business_name)}</h3>
-      <div class="details">
-        <b>Owner:</b> ${safe(provider.owner_name)}<br>
-        <b>Business Type:</b> ${safe(provider.provider_type)}<br>
-        <b>Phone:</b> ${safe(provider.phone)}<br>
-        <b>Area:</b> ${safe(provider.area)}<br>
-        <b>Address:</b> ${safe(provider.address)}<br>
-        <b>Status:</b> <span class="status ${statusClass}">${safe(currentStatus)}</span><br>
-        <b>Provider ID:</b> ${safe(provider.id)}
-      </div>
-      ${actions}
-    `;
-
-    card.querySelectorAll("[data-action]").forEach(button=>{
-      button.onclick=()=>{
-        updateProvider(provider.id,button.dataset.action);
-      };
-    });
-
-    $("providerList").appendChild(card);
-  });
-}
-
-async function updateProvider(id,status){
-  const action=status==="verified" ? "approve" : "reject";
-
-  if(!confirm("Are you sure you want to "+action+" this provider?")) return;
-
-  $("providerMessage").textContent="Updating provider status...";
-
-  const {error}=await db.rpc("admin_set_provider_status",{
-    p_provider_id:id,
-    p_new_status:status
-  });
-
-  if(error){
-    $("providerMessage").textContent="Update failed: "+error.message;
-    return;
-  }
-
-  alert("Provider "+action+"d successfully.");
-  await loadDashboard();
-}
-
-/* PRODUCT CATEGORY MANAGEMENT */
-
-async function loadCategories(){
-  $("categoryFilter").innerHTML='<option value="all">All Categories</option>';
-
-  const {data,error}=await db
-    .from("categories")
-    .select("id,name")
-    .order("name");
-
-  if(error){
-    $("productMessage").textContent=
-      "Unable to load categories: "+error.message;
-    return;
-  }
-
-  allCategories=data || [];
-
-  allCategories.forEach(category=>{
-    const option=document.createElement("option");
-    option.value=category.id;
-    option.textContent=category.name;
-    $("categoryFilter").appendChild(option);
-  });
-}
-
-/* PRODUCT MANAGEMENT */
-
-async function loadProducts(){
-  $("productMessage").textContent="Loading catalogue products...";
-  $("productList").innerHTML="";
-  allProducts=[];
-
-  const batchSize=500;
-  let offset=0;
-
-  try{
-    while(true){
-      const {data,error}=await db
-        .from("products")
-        .select("*")
-        .order("created_at",{ascending:false})
-        .range(offset,offset+batchSize-1);
-
-      if(error) throw error;
-
-      const batch=data || [];
-      allProducts=allProducts.concat(batch);
-
-      if(batch.length<batchSize) break;
-
-      offset+=batchSize;
-    }
-
-    $("productMessage").textContent=
-      "Loaded "+allProducts.length+" catalogue products.";
-
-    renderProducts();
-
-  }catch(error){
-    $("productMessage").textContent=
-      "Unable to load products: "+error.message+
-      ". Check product table permissions and try Refresh Products.";
-  }
-}
-
-function getCategoryName(categoryId){
-  const category=allCategories.find(item=>item.id===categoryId);
-  return category ? category.name : "Category not found";
-}
-
-function renderProducts(){
-  const search=$("productSearch").value.trim().toLowerCase();
-  const categoryId=$("categoryFilter").value;
-  const status=$("productStatusFilter").value;
-
-  const filtered=allProducts.filter(product=>{
-    const matchesCategory=categoryId==="all" ||
-      product.category_id===categoryId;
-
-    const matchesStatus=status==="all" ||
-      product.approval_status===status;
-
-    const searchable=[
-      product.name,
-      product.brand,
-      product.model,
-      product.subcategory,
-      product.pack_size,
-      product.variant_or_specification,
-      product.barcode
-    ].join(" ").toLowerCase();
-
-    return matchesCategory && matchesStatus && searchable.includes(search);
-  });
-
-  $("productList").innerHTML="";
-
-  $("productMessage").textContent=
-    "Showing "+filtered.length+" of "+allProducts.length+" products.";
-
-  if(filtered.length===0){
-    $("productList").innerHTML=
-      '<div class="message">No products match your search or filters.</div>';
-    return;
-  }
-
-  filtered.forEach(product=>{
-    const card=document.createElement("div");
-    card.className="application";
-
-    const currentStatus=product.approval_status || "unknown";
-    const statusClass=["pending","approved","rejected"].includes(currentStatus)
-      ? currentStatus : "";
-
-    let actions="";
-
-    if(currentStatus==="pending"){
-      actions=`
-        <button class="approve" data-action="approved">Approve Product</button>
-        <button class="reject" data-action="rejected">Reject Product</button>`;
-    }else if(currentStatus==="rejected"){
-      actions=`
-        <button class="approve" data-action="approved">Approve Product</button>`;
-    }else if(currentStatus==="approved"){
-      actions='<p class="muted">This product is approved.</p>';
-    }
-
-    card.innerHTML=`
-      <h3>${safe(product.name)}</h3>
-      <div class="details">
-        <b>Brand:</b> ${safe(product.brand)}<br>
-        <b>Model:</b> ${safe(product.model)}<br>
-        <b>Category:</b> ${safe(getCategoryName(product.category_id))}<br>
-        <b>Subcategory:</b> ${safe(product.subcategory)}<br>
-        <b>Pack Size:</b> ${safe(product.pack_size)}<br>
-        <b>Variant / Specification:</b> ${safe(product.variant_or_specification)}<br>
-        <b>Barcode:</b> ${safe(product.barcode)}<br>
-        <b>Approval Status:</b>
-        <span class="status ${statusClass}">${safe(currentStatus)}</span><br>
-        <b>Admin Review Required:</b> ${product.admin_review_required ? "Yes" : "No"}<br>
-        <b>Product ID:</b> ${safe(product.id)}
-      </div>
-      ${actions}
-    `;
-
-    card.querySelectorAll("[data-action]").forEach(button=>{
-      button.onclick=()=>{
-        updateProduct(product.id,button.dataset.action);
-      };
-    });
-
-    $("productList").appendChild(card);
-  });
-}
-
-async function updateProduct(id,status){
-  const action=status==="approved" ? "approve" : "reject";
-
-  if(!confirm("Are you sure you want to "+action+" this product?")) return;
-
-  $("productMessage").textContent="Updating product status...";
-
-  const {error}=await db.rpc("admin_set_product_status",{
-    p_product_id:id,
-    p_new_status:status
-  });
-
-  if(error){
-    $("productMessage").textContent=
-      "Product update failed: "+error.message;
-    return;
-  }
-
-  alert("Product "+action+"d successfully.");
-
-  await loadProducts();
-  await loadDashboardCountsOnly();
+ let query=db.from(table).select("id",{count:"exact",head:true});
+ if(statusColumn)query=query.eq(statusColumn,statusValue);
+ const {count,error}=await query;
+ if(error)throw error;
+ return count??0;
 }
 
 async function loadDashboardCountsOnly(){
-  const jobs=[
-    ["totalProviders","providers",null,null],
-    ["verifiedProviders","providers","verification_status","verified"],
-    ["pendingProviders","providers","verification_status","pending"],
-    ["totalProducts","products",null,null],
-    ["totalReservations","reservations",null,null]
-  ];
-
-  const results=await Promise.all(jobs.map(async job=>{
-    try{
-      const count=await getCount(job[1],job[2],job[3]);
-      return {id:job[0],count};
-    }catch(error){
-      return {id:job[0],count:null};
-    }
-  }));
-
-  results.forEach(result=>{
-    $(result.id).textContent=result.count===null ? "Error" : result.count;
-  });
+ const jobs=[
+  ["totalProviders","providers",null,null],
+  ["verifiedProviders","providers","verification_status","verified"],
+  ["pendingProviders","providers","verification_status","pending"],
+  ["totalProducts","products",null,null],
+  ["totalReservations","reservations",null,null]
+ ];
+ const results=await Promise.all(jobs.map(async job=>{
+  try{return {id:job[0],count:await getCount(job[1],job[2],job[3])};}
+  catch(error){return {id:job[0],count:null};}
+ }));
+ results.forEach(r=>$(r.id).textContent=r.count===null?"Error":r.count);
 }
 
-/* LOGOUT AND EVENT HANDLERS */
+async function loadDashboard(){
+ $("statsMessage").textContent="Updating dashboard figures...";
+ await loadDashboardCountsOnly();
+ $("statsMessage").textContent="Dashboard figures updated.";
+ await loadProviders();
+ await loadCategories();
+ await loadProducts();
+}
 
-async function logout(){
-  await db.auth.signOut();
-
+/* PROVIDER MANAGEMENT */
+async function loadProviders(){
+ $("providerMessage").textContent="Loading all providers...";
+ $("providerList").innerHTML="";
+ const {data,error}=await db.from("providers").select("*").order("created_at",{ascending:false});
+ if(error){
   allProviders=[];
-  allProducts=[];
-  allCategories=[];
+  $("providerMessage").textContent="Unable to load providers: "+error.message;
+  return;
+ }
+ allProviders=data||[];
+ renderProviders();
+}
 
-  $("dashboard").classList.add("hidden");
-  $("loginPanel").classList.remove("hidden");
-  $("password").value="";
-  $("loginMessage").textContent="You have logged out.";
+function renderProviders(){
+ const search=$("providerSearch").value.trim().toLowerCase();
+ const status=$("statusFilter").value;
+ const filtered=allProviders.filter(p=>{
+  const matchesStatus=status==="all"||p.verification_status===status;
+  const searchable=[p.business_name,p.owner_name,p.phone,p.area,p.address].join(" ").toLowerCase();
+  return matchesStatus&&searchable.includes(search);
+ });
+ $("providerList").innerHTML="";
+ $("providerMessage").textContent="Showing "+filtered.length+" of "+allProviders.length+" providers.";
+ if(!filtered.length){
+  $("providerList").innerHTML='<div class="message">No providers match your search or filter.</div>';
+  return;
+ }
+ filtered.forEach(provider=>{
+  const card=document.createElement("div");
+  card.className="application";
+  const status=provider.verification_status||"unknown";
+  let actions="";
+  if(status==="pending"){
+   actions='<button class="approve" data-action="verified">Approve Provider</button><button class="reject" data-action="rejected">Reject Application</button>';
+  }else if(status==="rejected"){
+   actions='<button class="approve" data-action="verified">Approve Provider</button>';
+  }else if(status==="verified"){
+   actions='<p class="muted">This provider is verified.</p>';
+  }
+  card.innerHTML=`
+   <h3>${safe(provider.business_name)}</h3>
+   <div class="details">
+   <b>Owner:</b> ${safe(provider.owner_name)}<br>
+   <b>Business Type:</b> ${safe(provider.provider_type)}<br>
+   <b>Phone:</b> ${safe(provider.phone)}<br>
+   <b>Area:</b> ${safe(provider.area)}<br>
+   <b>Address:</b> ${safe(provider.address)}<br>
+   <b>Status:</b> <span class="status ${safe(status)}">${safe(status)}</span><br>
+   <b>Provider ID:</b> ${safe(provider.id)}
+   </div>${actions}`;
+  card.querySelectorAll("[data-action]").forEach(button=>{
+   button.onclick=()=>updateProvider(provider.id,button.dataset.action);
+  });
+  $("providerList").appendChild(card);
+ });
+}
+
+async function updateProvider(id,status){
+ const action=status==="verified"?"approve":"reject";
+ if(!confirm("Are you sure you want to "+action+" this provider?"))return;
+ $("providerMessage").textContent="Updating provider status...";
+ const {error}=await db.rpc("admin_set_provider_status",{
+  p_provider_id:id,p_new_status:status
+ });
+ if(error){
+  $("providerMessage").textContent="Update failed: "+error.message;
+  return;
+ }
+ alert("Provider "+action+"d successfully.");
+ await loadProviders();
+ await loadDashboardCountsOnly();
+}
+
+/* CATEGORY LOADING */
+async function loadCategories(){
+ $("categoryMessage").textContent="Loading categories...";
+ $("categoryList").innerHTML="";
+ const {data,error}=await db.from("categories").select("id,name").order("name");
+ if(error){
+  $("categoryMessage").textContent="Unable to load categories: "+error.message;
+  return;
+ }
+ allCategories=data||[];
+ updateCategoryFilter();
+ renderCategories();
+}
+
+function updateCategoryFilter(){
+ const current=$("categoryFilter").value;
+ $("categoryFilter").innerHTML='<option value="all">All Categories</option>';
+ allCategories.forEach(category=>{
+  const option=document.createElement("option");
+  option.value=category.id;
+  option.textContent=category.name;
+  $("categoryFilter").appendChild(option);
+ });
+ if([...$("categoryFilter").options].some(o=>o.value===current)){
+  $("categoryFilter").value=current;
+ }
+}
+
+function renderCategories(){
+ $("categoryList").innerHTML="";
+ $("categoryMessage").textContent="Showing "+allCategories.length+" categories.";
+ if(!allCategories.length){
+  $("categoryList").innerHTML='<div class="message">No categories found.</div>';
+  return;
+ }
+ allCategories.forEach(category=>{
+  const row=document.createElement("div");
+  row.className="category-row";
+  const name=document.createElement("div");
+  name.className="category-name";
+  name.textContent=category.name;
+  const actions=document.createElement("div");
+  actions.className="category-actions";
+  const edit=document.createElement("button");
+  edit.className="secondary";
+  edit.textContent="Rename";
+  edit.onclick=()=>renameCategory(category);
+  const remove=document.createElement("button");
+  remove.className="reject";
+  remove.textContent="Delete";
+  remove.onclick=()=>deleteCategory(category);
+  actions.append(edit,remove);
+  row.append(name,actions);
+  $("categoryList").appendChild(row);
+ });
+}
+
+/* ADD CATEGORY */
+async function addCategory(){
+ const name=$("newCategoryName").value.trim();
+ if(!name){
+  $("categoryMessage").textContent="Enter a category name.";
+  return;
+ }
+ $("addCategoryBtn").disabled=true;
+ $("categoryMessage").textContent="Adding category...";
+ try{
+  const {error}=await db.rpc("admin_add_category",{p_category_name:name});
+  if(error)throw error;
+  $("newCategoryName").value="";
+  $("categoryMessage").textContent="Category added successfully.";
+  await loadCategories();
+  await loadProducts();
+ }catch(error){
+  $("categoryMessage").textContent="Could not add category: "+error.message;
+ }finally{
+  $("addCategoryBtn").disabled=false;
+ }
+}
+
+/* RENAME CATEGORY */
+async function renameCategory(category){
+ const newName=prompt("Enter the new category name:",category.name);
+ if(newName===null)return;
+ if(!newName.trim()){
+  $("categoryMessage").textContent="Category name cannot be empty.";
+  return;
+ }
+ $("categoryMessage").textContent="Renaming category...";
+ const {error}=await db.rpc("admin_rename_category",{
+  p_category_id:category.id,
+  p_new_name:newName.trim()
+ });
+ if(error){
+  $("categoryMessage").textContent="Rename failed: "+error.message;
+  return;
+ }
+ $("categoryMessage").textContent="Category renamed successfully.";
+ await loadCategories();
+ await loadProducts();
+}
+
+/* DELETE CATEGORY */
+async function deleteCategory(category){
+ if(!confirm('Delete category "'+category.name+'"? This cannot be undone.'))return;
+ $("categoryMessage").textContent="Checking and deleting category...";
+ const {error}=await db.rpc("admin_delete_category",{
+  p_category_id:category.id
+ });
+ if(error){
+  $("categoryMessage").textContent="Delete failed: "+error.message;
+  return;
+ }
+ $("categoryMessage").textContent="Category deleted successfully.";
+ await loadCategories();
+ await loadProducts();
+}
+
+/* PRODUCT MANAGEMENT */
+function getCategoryName(categoryId){
+ const category=allCategories.find(item=>item.id===categoryId);
+ return category?category.name:"Category not found";
+}
+
+async function loadProducts(){
+ $("productMessage").textContent="Loading catalogue products...";
+ $("productList").innerHTML="";
+ allProducts=[];
+ const batchSize=500;
+ let offset=0;
+ try{
+  while(true){
+   const {data,error}=await db.from("products").select("*")
+    .order("created_at",{ascending:false})
+    .range(offset,offset+batchSize-1);
+   if(error)throw error;
+   const batch=data||[];
+   allProducts=allProducts.concat(batch);
+   if(batch.length<batchSize)break;
+   offset+=batchSize;
+  }
+  $("productMessage").textContent="Loaded "+allProducts.length+" catalogue products.";
+  renderProducts();
+ }catch(error){
+  $("productMessage").textContent="Unable to load products: "+error.message+
+   ". Check product table permissions and try Refresh Products.";
+ }
+}
+
+function renderProducts(){
+ const search=$("productSearch").value.trim().toLowerCase();
+ const categoryId=$("categoryFilter").value;
+ const status=$("productStatusFilter").value;
+ const filtered=allProducts.filter(product=>{
+  const matchesCategory=categoryId==="all"||product.category_id===categoryId;
+  const matchesStatus=status==="all"||product.approval_status===status;
+  const searchable=[
+   product.name,product.brand,product.model,product.subcategory,
+   product.pack_size,product.variant_or_specification,product.barcode
+  ].join(" ").toLowerCase();
+  return matchesCategory&&matchesStatus&&searchable.includes(search);
+ });
+ $("productList").innerHTML="";
+ $("productMessage").textContent="Showing "+filtered.length+" of "+allProducts.length+" products.";
+ if(!filtered.length){
+  $("productList").innerHTML='<div class="message">No products match your search or filters.</div>';
+  return;
+ }
+ filtered.forEach(product=>{
+  const card=document.createElement("div");
+  card.className="application";
+  const status=product.approval_status||"unknown";
+  let actions="";
+  if(status==="pending"){
+   actions='<button class="approve" data-action="approved">Approve Product</button><button class="reject" data-action="rejected">Reject Product</button>';
+  }else if(status==="rejected"){
+   actions='<button class="approve" data-action="approved">Approve Product</button>';
+  }else if(status==="approved"){
+   actions='<p class="muted">This product is approved.</p>';
+  }
+  card.innerHTML=`
+   <h3>${safe(product.name)}</h3>
+   <div class="details">
+   <b>Brand:</b> ${safe(product.brand)}<br>
+   <b>Model:</b> ${safe(product.model)}<br>
+   <b>Category:</b> ${safe(getCategoryName(product.category_id))}<br>
+   <b>Subcategory:</b> ${safe(product.subcategory)}<br>
+   <b>Pack Size:</b> ${safe(product.pack_size)}<br>
+   <b>Variant / Specification:</b> ${safe(product.variant_or_specification)}<br>
+   <b>Barcode:</b> ${safe(product.barcode)}<br>
+   <b>Approval Status:</b> <span class="status ${safe(status)}">${safe(status)}</span><br>
+   <b>Admin Review Required:</b> ${product.admin_review_required?"Yes":"No"}<br>
+   <b>Product ID:</b> ${safe(product.id)}
+   </div>${actions}`;
+  card.querySelectorAll("[data-action]").forEach(button=>{
+   button.onclick=()=>updateProduct(product.id,button.dataset.action);
+  });
+  $("productList").appendChild(card);
+ });
+}
+
+async function updateProduct(id,status){
+ const action=status==="approved"?"approve":"reject";
+ if(!confirm("Are you sure you want to "+action+" this product?"))return;
+ $("productMessage").textContent="Updating product status...";
+ const {error}=await db.rpc("admin_set_product_status",{
+  p_product_id:id,p_new_status:status
+ });
+ if(error){
+  $("productMessage").textContent="Product update failed: "+error.message;
+  return;
+ }
+ alert("Product "+action+"d successfully.");
+ await loadProducts();
+ await loadDashboardCountsOnly();
+}
+
+/* LOGOUT AND EVENTS */
+async function logout(){
+ await db.auth.signOut();
+ allProviders=[];
+ allProducts=[];
+ allCategories=[];
+ $("dashboard").classList.add("hidden");
+ $("loginPanel").classList.remove("hidden");
+ $("password").value="";
+ $("loginMessage").textContent="You have logged out.";
 }
 
 $("loginBtn").onclick=login;
@@ -609,15 +539,19 @@ $("providerSearch").oninput=renderProviders;
 $("statusFilter").onchange=renderProviders;
 
 $("productRefreshBtn").onclick=async()=>{
-  await loadCategories();
-  await loadProducts();
-  await loadDashboardCountsOnly();
+ await loadCategories();
+ await loadProducts();
+ await loadDashboardCountsOnly();
 };
-
 $("productSearch").oninput=renderProducts;
 $("categoryFilter").onchange=renderProducts;
 $("productStatusFilter").onchange=renderProducts;
-</script>
 
+$("categoryRefreshBtn").onclick=loadCategories;
+$("addCategoryBtn").onclick=addCategory;
+$("newCategoryName").addEventListener("keydown",event=>{
+ if(event.key==="Enter")addCategory();
+});
+</script>
 </body>
 </html>
