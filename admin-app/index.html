@@ -56,6 +56,10 @@ button:disabled{opacity:.6;cursor:not-allowed}
 .listing-grid label{margin-top:8px}
 .listing-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
 .listing-actions button{margin:0}
+.availability-control{display:flex;align-items:center;gap:12px;margin:16px 0 8px;padding:13px 15px;background:#f0f7f2;border:1px solid #c9dfcf;border-radius:10px;font-weight:bold;cursor:pointer}
+.availability-control input[type="checkbox"]{appearance:auto;-webkit-appearance:checkbox;width:24px;height:24px;min-width:24px;margin:0;padding:0;accent-color:#176b45;cursor:pointer}
+.availability-control span{display:block}
+.availability-help{font-size:12px;color:#68776d;font-weight:normal;margin-top:3px}
 @media(max-width:650px){.listing-filters{grid-template-columns:1fr}}
 @media(max-width:650px){
 .filters,.product-filters,.add-category{grid-template-columns:1fr}
@@ -699,7 +703,7 @@ function renderListings(){
     <div><label>BestRate Price (₹)</label><input data-field="bestrate" type="number" min="0.01" step="0.01" value="${safe(item.bestrate_price)}"></div>
     <div><label>Stock Quantity</label><input data-field="stock" type="number" min="0" step="1" value="${safe(item.stock_quantity)}"></div>
    </div>
-   <label><input data-field="available" type="checkbox" style="width:auto;margin-right:8px" ${item.is_available?"checked":""}> Listing is available to customers</label>
+   <label class="availability-control"><input data-field="available" type="checkbox" ${item.is_available?"checked":""}><span>Show this listing to customers<div class="availability-help">Ticked = Available to customers. Unticked = Unavailable and hidden from customer search.</div></span></label>
    <div class="listing-actions">
     <button class="primary" data-action="save">Save Changes</button>
     <button class="reject" data-action="delete">Delete Listing</button>
