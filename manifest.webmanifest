@@ -1,10 +1,11 @@
+
 {
-  "id": "./customer.html",
+  "id": "/bestrate/customer.html",
   "name": "BestRate - Find it. Compare it. Save on it.",
   "short_name": "BestRate",
   "description": "Compare prices at nearby shops and reserve products.",
-  "start_url": "./customer.html",
-  "scope": "./",
+  "start_url": "/bestrate/customer.html",
+  "scope": "/bestrate/customer.html",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#f5f7fa",
