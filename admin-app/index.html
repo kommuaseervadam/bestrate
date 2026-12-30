@@ -57,7 +57,7 @@ button:disabled{opacity:.6;cursor:not-allowed}
 .listing-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
 .listing-actions button{margin:0}
 .availability-control{display:flex;align-items:center;gap:12px;margin:16px 0 8px;padding:13px 15px;background:#f0f7f2;border:1px solid #c9dfcf;border-radius:10px;font-weight:bold;cursor:pointer}
-.availability-control{display:flex!important;align-items:center!important;gap:12px!important}.availability-control input[type="checkbox"]{display:inline-block!important;visibility:visible!important;opacity:1!important;appearance:checkbox!important;-webkit-appearance:checkbox!important;width:24px!important;height:24px!important;min-width:24px!important;max-width:24px!important;flex:0 0 24px!important;margin:0!important;padding:0!important;accent-color:#176b45!important;cursor:pointer!important}.availability-control span{flex:1}
+.availability-toggle{display:inline-flex;align-items:center;justify-content:center;min-width:190px;padding:12px 16px;border:2px solid #176b45;border-radius:9px;background:#e0f4e6;color:#176b45;font-size:14px;font-weight:bold;cursor:pointer;user-select:none}.availability-toggle.off{border-color:#a32626;background:#ffe8e8;color:#a32626}.availability-toggle:focus{outline:3px solid #9ac9aa;outline-offset:2px}
 .availability-control span{display:block}
 .availability-help{font-size:12px;color:#68776d;font-weight:normal;margin-top:3px}
 @media(max-width:650px){.listing-filters{grid-template-columns:1fr}}
@@ -703,11 +703,23 @@ function renderListings(){
     <div><label>BestRate Price (₹)</label><input data-field="bestrate" type="number" min="0.01" step="0.01" value="${safe(item.bestrate_price)}"></div>
     <div><label>Stock Quantity</label><input data-field="stock" type="number" min="0" step="1" value="${safe(item.stock_quantity)}"></div>
    </div>
-   <label class="availability-control"><input data-field="available" type="checkbox" ${item.is_available?"checked":""}><span>Show this listing to customers<div class="availability-help">Ticked = Available to customers. Unticked = Unavailable and hidden from customer search.</div></span></label>
+   <div style="margin:16px 0 8px">
+    <div style="font-weight:bold;margin-bottom:8px">Customer visibility</div>
+    <button type="button" class="availability-toggle ${item.is_available?"":"off"}" data-field="available-toggle" data-available="${item.is_available?"true":"false"}" aria-pressed="${item.is_available?"true":"false"}">${item.is_available?"ON — Available to customers":"OFF — Hidden from customers"}</button>
+    <div class="availability-help">Tap this button to switch whether customers can see this listing.</div>
+   </div>
    <div class="listing-actions">
     <button class="primary" data-action="save">Save Changes</button>
     <button class="reject" data-action="delete">Delete Listing</button>
    </div>`;
+  const availabilityToggle=card.querySelector('[data-field="available-toggle"]');
+  availabilityToggle.onclick=()=>{
+   const isAvailable=availabilityToggle.dataset.available!=="true";
+   availabilityToggle.dataset.available=isAvailable?"true":"false";
+   availabilityToggle.setAttribute("aria-pressed",isAvailable?"true":"false");
+   availabilityToggle.classList.toggle("off",!isAvailable);
+   availabilityToggle.textContent=isAvailable?"ON — Available to customers":"OFF — Hidden from customers";
+  };
   card.querySelector('[data-action="save"]').onclick=()=>saveListing(item.id,card);
   card.querySelector('[data-action="delete"]').onclick=()=>deleteListing(item.id,product,shop);
   $("listingList").appendChild(card);
@@ -718,7 +730,7 @@ async function saveListing(id,card){
  const originalInput=card.querySelector('[data-field="original"]');
  const bestrateInput=card.querySelector('[data-field="bestrate"]');
  const stockInput=card.querySelector('[data-field="stock"]');
- const availableInput=card.querySelector('[data-field="available"]');
+ const availableToggle=card.querySelector('[data-field="available-toggle"]');
  const original=Number(originalInput.value);
  const bestrate=Number(bestrateInput.value);
  const stock=Number(stockInput.value);
@@ -743,7 +755,7 @@ async function saveListing(id,card){
    p_original_price:original,
    p_bestrate_price:bestrate,
    p_stock_quantity:stock,
-   p_is_available:availableInput.checked
+   p_is_available:availableToggle.dataset.available==="true"
   });
   if(error)throw error;
   $("listingMessage").textContent="Listing updated successfully.";
