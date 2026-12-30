@@ -5,7 +5,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#176b45">
-<title>BestRate Admin App</title>
+<title>BestRate Admin</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 *{box-sizing:border-box}
@@ -18,36 +18,43 @@ main{max-width:1150px;margin:25px auto;padding:0 15px}
 h2{margin-top:0}
 label{display:block;margin:13px 0 6px;font-weight:bold}
 input,select{width:100%;padding:12px;border:1px solid #ccd8ce;border-radius:8px;font-size:15px;background:white}
-button{padding:11px 17px;border:0;border-radius:8px;font-weight:bold;cursor:pointer;margin:6px 5px 0 0}
+button{padding:12px 17px;border:0;border-radius:8px;font-weight:bold;cursor:pointer;margin:5px}
 button:disabled{opacity:.6;cursor:not-allowed}
 .primary{background:#176b45;color:white}
+.secondary{background:#e9efeb;color:#254333}
 .approve{background:#e0f4e6;color:#176b45}
 .reject{background:#ffe8e8;color:#a32626}
-.secondary{background:#e9efeb;color:#254333}
 .message{padding:12px;background:#f0f5f1;border-radius:8px;margin:15px 0;white-space:pre-wrap}
 .details{line-height:1.8;overflow-wrap:anywhere}
-.hidden{display:none}
+.hidden{display:none!important}
 .muted{color:#68776d;font-size:13px}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:14px;margin:18px 0}
-.stat{background:#fff;border:1px solid #e0e9e2;border-radius:12px;padding:18px}
-.stat h3{font-size:14px;color:#68776d;margin:0 0 12px}
-.stat .number{font-size:30px;font-weight:bold;color:#176b45}
-.stat .note{font-size:12px;color:#68776d;margin-top:7px}
-.application h3{margin-top:0}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:18px 0}
+.stat{background:#fff;border:1px solid #e0e9e2;border-radius:12px;padding:16px}
+.stat h3{font-size:13px;color:#68776d;margin:0 0 10px}
+.stat .number{font-size:27px;font-weight:bold;color:#176b45}
+.menu-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;margin-top:20px}
+.menu-button{background:white;border:1px solid #dce8df;border-radius:14px;padding:25px 18px;text-align:left;min-height:115px;margin:0;color:#203329}
+.menu-button:hover{border-color:#176b45;background:#f8fcf9}
+.menu-button strong{display:block;font-size:17px;margin-bottom:9px}
+.menu-button span{font-size:13px;color:#68776d;font-weight:normal}
+.menu-icon{font-size:25px;margin-bottom:12px}
+.section-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .filters{display:grid;grid-template-columns:2fr 1fr;gap:12px;margin:15px 0}
 .product-filters{display:grid;grid-template-columns:2fr 1fr 1fr;gap:12px;margin:15px 0}
 .status{display:inline-block;padding:5px 9px;border-radius:20px;font-size:12px;font-weight:bold;text-transform:uppercase}
 .status.pending{background:#fff2d7;color:#8a5a00}
 .status.verified,.status.approved{background:#e0f4e6;color:#176b45}
 .status.rejected{background:#ffe8e8;color:#a32626}
-.section-title{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .category-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border:1px solid #e0e9e2;border-radius:9px;padding:13px;margin:10px 0}
-.category-name{font-weight:bold;overflow-wrap:anywhere}
 .category-actions{display:flex;gap:5px;flex-wrap:wrap}
 .add-category{display:grid;grid-template-columns:2fr 1fr;gap:10px;align-items:end}
+.back-row{margin-bottom:15px}
 @media(max-width:650px){
 .filters,.product-filters,.add-category{grid-template-columns:1fr}
+.menu-grid{grid-template-columns:1fr 1fr}
+.menu-button{padding:18px 12px}
 }
+@media(max-width:390px){.menu-grid{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -58,6 +65,8 @@ button:disabled{opacity:.6;cursor:not-allowed}
 </header>
 
 <main>
+
+<!-- LOGIN -->
 <section id="loginPanel" class="panel">
 <h2>Admin Login</h2>
 <label>Email Address</label>
@@ -65,33 +74,73 @@ button:disabled{opacity:.6;cursor:not-allowed}
 <label>Password</label>
 <input id="password" type="password" placeholder="Admin password">
 <button class="primary" id="loginBtn">Login</button>
-<div id="loginMessage" class="message">Sign in with your existing BestRate admin account.</div>
+<div id="loginMessage" class="message">Sign in with your BestRate admin account.</div>
 </section>
 
+<!-- MAIN DASHBOARD -->
 <section id="dashboard" class="hidden">
 <div class="panel">
+<div class="section-heading">
+<div>
 <h2>Admin Dashboard</h2>
-<p id="welcome"></p>
-<button class="primary" id="refreshBtn">Refresh Dashboard</button>
+<p id="welcome" class="muted"></p>
+</div>
 <button class="secondary" id="logoutBtn">Logout</button>
-<div id="statsMessage" class="muted"></div>
 </div>
 
 <div class="stats">
-<div class="stat"><h3>Total Providers</h3><div class="number" id="totalProviders">—</div><div class="note">All registered providers</div></div>
-<div class="stat"><h3>Verified Providers</h3><div class="number" id="verifiedProviders">—</div><div class="note">Approved providers</div></div>
-<div class="stat"><h3>Pending Providers</h3><div class="number" id="pendingProviders">—</div><div class="note">Awaiting approval</div></div>
-<div class="stat"><h3>Total Products</h3><div class="number" id="totalProducts">—</div><div class="note">Products in catalogue</div></div>
-<div class="stat"><h3>Total Reservations</h3><div class="number" id="totalReservations">—</div><div class="note">Customer reservations</div></div>
+<div class="stat"><h3>Total Providers</h3><div class="number" id="totalProviders">—</div></div>
+<div class="stat"><h3>Verified Providers</h3><div class="number" id="verifiedProviders">—</div></div>
+<div class="stat"><h3>Pending Providers</h3><div class="number" id="pendingProviders">—</div></div>
+<div class="stat"><h3>Total Products</h3><div class="number" id="totalProducts">—</div></div>
+<div class="stat"><h3>Total Reservations</h3><div class="number" id="totalReservations">—</div></div>
+</div>
+<div id="statsMessage" class="muted">Dashboard summary</div>
 </div>
 
-<!-- PROVIDER MANAGEMENT -->
+<h2>Management Systems</h2>
+<div class="menu-grid">
+<button class="menu-button" onclick="openSection('providerSection')">
+<div class="menu-icon">🏪</div>
+<strong>Provider Management</strong>
+<span>Review and manage shop applications</span>
+</button>
+
+<button class="menu-button" onclick="openSection('productSection')">
+<div class="menu-icon">📦</div>
+<strong>Product Management</strong>
+<span>Search, approve and reject products</span>
+</button>
+
+<button class="menu-button" onclick="openSection('categorySection')">
+<div class="menu-icon">🗂️</div>
+<strong>Category Management</strong>
+<span>Add, rename and manage categories</span>
+</button>
+
+<button class="menu-button" onclick="openSection('listingSection')">
+<div class="menu-icon">🛒</div>
+<strong>Listings Management</strong>
+<span>Manage shop product listings</span>
+</button>
+
+<button class="menu-button" onclick="openSection('offerSection')">
+<div class="menu-icon">🏷️</div>
+<strong>Offers Management</strong>
+<span>Manage shop offers</span>
+</button>
+</div>
+</section>
+
+<!-- PROVIDER MANAGEMENT SCREEN -->
+<section id="providerSection" class="hidden">
+<div class="back-row"><button class="secondary" onclick="backToDashboard()">← Back to Dashboard</button></div>
 <div class="panel">
-<div class="section-title">
+<div class="section-heading">
 <h2>Provider Management</h2>
 <button class="secondary" id="providerRefreshBtn">Refresh Providers</button>
 </div>
-<p class="muted">View and manage all registered shops and service providers.</p>
+<p class="muted">Review and manage registered shops and service providers.</p>
 <div class="filters">
 <input id="providerSearch" type="search" placeholder="Search business, owner or phone">
 <select id="statusFilter">
@@ -101,17 +150,20 @@ button:disabled{opacity:.6;cursor:not-allowed}
 <option value="rejected">Rejected</option>
 </select>
 </div>
-<div id="providerMessage" class="message">Providers will load after login.</div>
+<div id="providerMessage" class="message">Loading providers...</div>
 <div id="providerList"></div>
 </div>
+</section>
 
-<!-- PRODUCT MANAGEMENT -->
+<!-- PRODUCT MANAGEMENT SCREEN -->
+<section id="productSection" class="hidden">
+<div class="back-row"><button class="secondary" onclick="backToDashboard()">← Back to Dashboard</button></div>
 <div class="panel">
-<div class="section-title">
+<div class="section-heading">
 <h2>Product Management</h2>
 <button class="secondary" id="productRefreshBtn">Refresh Products</button>
 </div>
-<p class="muted">Review the BestRate catalogue and approve or reject products.</p>
+<p class="muted">Search the catalogue and review product approvals.</p>
 <div class="product-filters">
 <input id="productSearch" type="search" placeholder="Search product, brand or model">
 <select id="categoryFilter"><option value="all">All Categories</option></select>
@@ -122,18 +174,20 @@ button:disabled{opacity:.6;cursor:not-allowed}
 <option value="rejected">Rejected</option>
 </select>
 </div>
-<div id="productMessage" class="message">Products will load after login.</div>
+<div id="productMessage" class="message">Products will load when this section opens.</div>
 <div id="productList"></div>
 </div>
+</section>
 
-<!-- CATEGORY MANAGEMENT -->
+<!-- CATEGORY MANAGEMENT SCREEN -->
+<section id="categorySection" class="hidden">
+<div class="back-row"><button class="secondary" onclick="backToDashboard()">← Back to Dashboard</button></div>
 <div class="panel">
-<div class="section-title">
+<div class="section-heading">
 <h2>Category Management</h2>
 <button class="secondary" id="categoryRefreshBtn">Refresh Categories</button>
 </div>
-<p class="muted">View, add and rename product categories. Categories used by products cannot be deleted.</p>
-
+<p class="muted">Add, rename and safely delete product categories.</p>
 <div class="add-category">
 <div>
 <label for="newCategoryName">New Category Name</label>
@@ -141,12 +195,37 @@ button:disabled{opacity:.6;cursor:not-allowed}
 </div>
 <button class="primary" id="addCategoryBtn">Add Category</button>
 </div>
-
-<div id="categoryMessage" class="message">Categories will load after login.</div>
+<div id="categoryMessage" class="message">Categories will load when this section opens.</div>
 <div id="categoryList"></div>
 </div>
-
 </section>
+
+<!-- LISTINGS MANAGEMENT SCREEN -->
+<section id="listingSection" class="hidden">
+<div class="back-row"><button class="secondary" onclick="backToDashboard()">← Back to Dashboard</button></div>
+<div class="panel">
+<h2>Listings Management</h2>
+<p>Manage the products, prices and stock submitted by verified shops.</p>
+<div class="message">
+This section is ready for development.
+The next step will add listing search, shop filters, price and stock details, and listing controls.
+</div>
+</div>
+</section>
+
+<!-- OFFERS MANAGEMENT SCREEN -->
+<section id="offerSection" class="hidden">
+<div class="back-row"><button class="secondary" onclick="backToDashboard()">← Back to Dashboard</button></div>
+<div class="panel">
+<h2>Offers Management</h2>
+<p>Manage special offers and promotions from BestRate shops.</p>
+<div class="message">
+This section is ready for development.
+The next step will add offer search, shop details, offer status and management controls.
+</div>
+</div>
+</section>
+
 </main>
 
 <script>
@@ -158,11 +237,36 @@ const $=id=>document.getElementById(id);
 let allProviders=[];
 let allProducts=[];
 let allCategories=[];
+let currentSection="dashboard";
 
 function safe(value){
  return String(value??"-").replace(/[&<>"']/g,c=>({
-  "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
  }[c]));
+}
+
+function openSection(sectionId){
+ document.querySelectorAll("main > section").forEach(section=>{
+  if(section.id!=="loginPanel")section.classList.add("hidden");
+ });
+ $(sectionId).classList.remove("hidden");
+ currentSection=sectionId;
+
+ if(sectionId==="providerSection")loadProviders();
+ if(sectionId==="productSection"){
+  loadCategories().then(()=>loadProducts());
+ }
+ if(sectionId==="categorySection")loadCategories();
+ window.scrollTo(0,0);
+}
+
+function backToDashboard(){
+ document.querySelectorAll("main > section").forEach(section=>{
+  if(section.id!=="loginPanel")section.classList.add("hidden");
+ });
+ $("dashboard").classList.remove("hidden");
+ currentSection="dashboard";
+ window.scrollTo(0,0);
 }
 
 async function login(){
@@ -182,12 +286,12 @@ async function login(){
   if(profileError)throw profileError;
   if(profile.role!=="admin"){
    await db.auth.signOut();
-   throw new Error("Access denied. Admin account required.");
+   throw new Error("Admin access required.");
   }
   $("loginPanel").classList.add("hidden");
   $("dashboard").classList.remove("hidden");
   $("welcome").textContent="Welcome, "+(profile.full_name||data.user.email);
-  await loadDashboard();
+  await loadDashboardCounts();
  }catch(error){
   $("loginMessage").textContent=error.message;
  }finally{
@@ -195,15 +299,16 @@ async function login(){
  }
 }
 
-async function getCount(table,statusColumn,statusValue){
+async function getCount(table,column,value){
  let query=db.from(table).select("id",{count:"exact",head:true});
- if(statusColumn)query=query.eq(statusColumn,statusValue);
+ if(column)query=query.eq(column,value);
  const {count,error}=await query;
  if(error)throw error;
  return count??0;
 }
 
-async function loadDashboardCountsOnly(){
+async function loadDashboardCounts(){
+ $("statsMessage").textContent="Updating dashboard summary...";
  const jobs=[
   ["totalProviders","providers",null,null],
   ["verifiedProviders","providers","verification_status","verified"],
@@ -212,24 +317,16 @@ async function loadDashboardCountsOnly(){
   ["totalReservations","reservations",null,null]
  ];
  const results=await Promise.all(jobs.map(async job=>{
-  try{return {id:job[0],count:await getCount(job[1],job[2],job[3])};}
-  catch(error){return {id:job[0],count:null};}
+  try{return {id:job[0],value:await getCount(job[1],job[2],job[3])};}
+  catch(error){return {id:job[0],value:"—"};}
  }));
- results.forEach(r=>$(r.id).textContent=r.count===null?"Error":r.count);
+ results.forEach(result=>$(result.id).textContent=result.value);
+ $("statsMessage").textContent="Dashboard summary updated.";
 }
 
-async function loadDashboard(){
- $("statsMessage").textContent="Updating dashboard figures...";
- await loadDashboardCountsOnly();
- $("statsMessage").textContent="Dashboard figures updated.";
- await loadProviders();
- await loadCategories();
- await loadProducts();
-}
-
-/* PROVIDER MANAGEMENT */
+/* PROVIDERS */
 async function loadProviders(){
- $("providerMessage").textContent="Loading all providers...";
+ $("providerMessage").textContent="Loading providers...";
  $("providerList").innerHTML="";
  const {data,error}=await db.from("providers").select("*").order("created_at",{ascending:false});
  if(error){
@@ -298,13 +395,12 @@ async function updateProvider(id,status){
  }
  alert("Provider "+action+"d successfully.");
  await loadProviders();
- await loadDashboardCountsOnly();
+ await loadDashboardCounts();
 }
 
-/* CATEGORY LOADING */
+/* CATEGORIES */
 async function loadCategories(){
  $("categoryMessage").textContent="Loading categories...";
- $("categoryList").innerHTML="";
  const {data,error}=await db.from("categories").select("id,name").order("name");
  if(error){
   $("categoryMessage").textContent="Unable to load categories: "+error.message;
@@ -339,8 +435,7 @@ function renderCategories(){
  allCategories.forEach(category=>{
   const row=document.createElement("div");
   row.className="category-row";
-  const name=document.createElement("div");
-  name.className="category-name";
+  const name=document.createElement("strong");
   name.textContent=category.name;
   const actions=document.createElement("div");
   actions.className="category-actions";
@@ -358,7 +453,6 @@ function renderCategories(){
  });
 }
 
-/* ADD CATEGORY */
 async function addCategory(){
  const name=$("newCategoryName").value.trim();
  if(!name){
@@ -371,9 +465,8 @@ async function addCategory(){
   const {error}=await db.rpc("admin_add_category",{p_category_name:name});
   if(error)throw error;
   $("newCategoryName").value="";
-  $("categoryMessage").textContent="Category added successfully.";
   await loadCategories();
-  await loadProducts();
+  $("categoryMessage").textContent="Category added successfully.";
  }catch(error){
   $("categoryMessage").textContent="Could not add category: "+error.message;
  }finally{
@@ -381,7 +474,6 @@ async function addCategory(){
  }
 }
 
-/* RENAME CATEGORY */
 async function renameCategory(category){
  const newName=prompt("Enter the new category name:",category.name);
  if(newName===null)return;
@@ -389,42 +481,29 @@ async function renameCategory(category){
   $("categoryMessage").textContent="Category name cannot be empty.";
   return;
  }
- $("categoryMessage").textContent="Renaming category...";
  const {error}=await db.rpc("admin_rename_category",{
-  p_category_id:category.id,
-  p_new_name:newName.trim()
+  p_category_id:category.id,p_new_name:newName.trim()
  });
  if(error){
   $("categoryMessage").textContent="Rename failed: "+error.message;
   return;
  }
- $("categoryMessage").textContent="Category renamed successfully.";
  await loadCategories();
- await loadProducts();
+ $("categoryMessage").textContent="Category renamed successfully.";
 }
 
-/* DELETE CATEGORY */
 async function deleteCategory(category){
  if(!confirm('Delete category "'+category.name+'"? This cannot be undone.'))return;
- $("categoryMessage").textContent="Checking and deleting category...";
- const {error}=await db.rpc("admin_delete_category",{
-  p_category_id:category.id
- });
+ const {error}=await db.rpc("admin_delete_category",{p_category_id:category.id});
  if(error){
   $("categoryMessage").textContent="Delete failed: "+error.message;
   return;
  }
- $("categoryMessage").textContent="Category deleted successfully.";
  await loadCategories();
- await loadProducts();
+ $("categoryMessage").textContent="Category deleted successfully.";
 }
 
-/* PRODUCT MANAGEMENT */
-function getCategoryName(categoryId){
- const category=allCategories.find(item=>item.id===categoryId);
- return category?category.name:"Category not found";
-}
-
+/* PRODUCTS */
 async function loadProducts(){
  $("productMessage").textContent="Loading catalogue products...";
  $("productList").innerHTML="";
@@ -442,12 +521,15 @@ async function loadProducts(){
    if(batch.length<batchSize)break;
    offset+=batchSize;
   }
-  $("productMessage").textContent="Loaded "+allProducts.length+" catalogue products.";
   renderProducts();
  }catch(error){
-  $("productMessage").textContent="Unable to load products: "+error.message+
-   ". Check product table permissions and try Refresh Products.";
+  $("productMessage").textContent="Unable to load products: "+error.message;
  }
+}
+
+function getCategoryName(id){
+ const category=allCategories.find(item=>item.id===id);
+ return category?category.name:"Category not found";
 }
 
 function renderProducts(){
@@ -515,11 +597,12 @@ async function updateProduct(id,status){
  }
  alert("Product "+action+"d successfully.");
  await loadProducts();
- await loadDashboardCountsOnly();
+ await loadDashboardCounts();
 }
 
-/* LOGOUT AND EVENTS */
-async function logout(){
+/* EVENT HANDLERS */
+$("loginBtn").onclick=login;
+$("logoutBtn").onclick=async()=>{
  await db.auth.signOut();
  allProviders=[];
  allProducts=[];
@@ -528,11 +611,7 @@ async function logout(){
  $("loginPanel").classList.remove("hidden");
  $("password").value="";
  $("loginMessage").textContent="You have logged out.";
-}
-
-$("loginBtn").onclick=login;
-$("refreshBtn").onclick=loadDashboard;
-$("logoutBtn").onclick=logout;
+};
 
 $("providerRefreshBtn").onclick=loadProviders;
 $("providerSearch").oninput=renderProviders;
@@ -541,7 +620,6 @@ $("statusFilter").onchange=renderProviders;
 $("productRefreshBtn").onclick=async()=>{
  await loadCategories();
  await loadProducts();
- await loadDashboardCountsOnly();
 };
 $("productSearch").oninput=renderProducts;
 $("categoryFilter").onchange=renderProducts;
