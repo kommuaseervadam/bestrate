@@ -1,1 +1,235 @@
 
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#176b45">
+<title>BestRate Admin App</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f2f6f3;color:#203329;font-family:Arial,sans-serif}
+header{background:#176b45;color:white;padding:22px}
+header h1{margin:0;font-size:25px}
+header p{margin:7px 0 0}
+main{max-width:950px;margin:25px auto;padding:0 15px}
+.panel,.application{background:white;border:1px solid #e0e9e2;border-radius:12px;padding:20px;margin-bottom:16px}
+h2{margin-top:0}
+label{display:block;margin:13px 0 6px;font-weight:bold}
+input{width:100%;padding:12px;border:1px solid #ccd8ce;border-radius:8px;font-size:15px}
+button{padding:11px 17px;border:0;border-radius:8px;font-weight:bold;cursor:pointer;margin:6px 5px 0 0}
+.primary{background:#176b45;color:white}
+.approve{background:#e0f4e6;color:#176b45}
+.reject{background:#ffe8e8;color:#a32626}
+.secondary{background:#e9efeb;color:#254333}
+.message{padding:12px;background:#f0f5f1;border-radius:8px;margin:15px 0;white-space:pre-wrap}
+.details{line-height:1.8;overflow-wrap:anywhere}
+.hidden{display:none}
+.muted{color:#68776d;font-size:13px}
+</style>
+</head>
+<body>
+
+<header>
+<h1>BestRate Admin</h1>
+<p>Administration & Provider Management</p>
+</header>
+
+<main>
+
+<section id="loginPanel" class="panel">
+<h2>Admin Login</h2>
+
+<label>Email Address</label>
+<input id="email" type="email" placeholder="Admin email">
+
+<label>Password</label>
+<input id="password" type="password" placeholder="Admin password">
+
+<button class="primary" id="loginBtn">Login</button>
+<div id="loginMessage" class="message">Sign in with your existing BestRate admin account.</div>
+</section>
+
+<section id="dashboard" class="hidden">
+
+<div class="panel">
+<h2>Admin Dashboard</h2>
+<p id="welcome"></p>
+<button class="primary" id="refreshBtn">Refresh Applications</button>
+<button class="secondary" id="logoutBtn">Logout</button>
+</div>
+
+<div class="panel">
+<h2>Provider Applications</h2>
+<p class="muted">Review and approve or reject pending applications.</p>
+<div id="providerMessage" class="message">Loading...</div>
+<div id="providerList"></div>
+</div>
+
+</section>
+</main>
+
+<script>
+const SUPABASE_URL = "https://jtqpkhqnhtafzzntgkhu.supabase.co";
+const SUPABASE_KEY = "sb_publishable_tdVtX6kDqxYQE3ICAcLMKg_5shleE-Y";
+
+const db = window.supabase.createClient(
+  SUPABASE_URL,
+  SUPABASE_KEY
+);
+
+const $ = id => document.getElementById(id);
+
+function safe(value){
+  return String(value ?? "-").replace(/[&<>"']/g,c=>({
+    "&":"&amp;","<":"&lt;",">":"&gt;",
+    '"':"&quot;","'":"&#39;"
+  }[c]));
+}
+
+async function login(){
+  const email=$("email").value.trim();
+  const password=$("password").value;
+
+  if(!email || !password){
+    $("loginMessage").textContent="Enter email and password.";
+    return;
+  }
+
+  $("loginBtn").disabled=true;
+  $("loginMessage").textContent="Signing in...";
+
+  try{
+    const {data,error}=await db.auth.signInWithPassword({
+      email,password
+    });
+
+    if(error) throw error;
+
+    const {data:profile,error:profileError}=await db
+      .from("profiles")
+      .select("full_name,role")
+      .eq("id",data.user.id)
+      .single();
+
+    if(profileError) throw profileError;
+
+    if(profile.role!=="admin"){
+      await db.auth.signOut();
+      throw new Error("Access denied. Admin account required.");
+    }
+
+    $("loginPanel").classList.add("hidden");
+    $("dashboard").classList.remove("hidden");
+
+    $("welcome").textContent=
+      "Welcome, "+(profile.full_name || data.user.email);
+
+    await loadProviders();
+
+  }catch(error){
+    $("loginMessage").textContent=error.message;
+  }finally{
+    $("loginBtn").disabled=false;
+  }
+}
+
+async function loadProviders(){
+  $("providerMessage").textContent="Loading applications...";
+  $("providerList").innerHTML="";
+
+  const {data,error}=await db
+    .from("providers")
+    .select("*")
+    .eq("verification_status","pending")
+    .order("created_at",{ascending:false});
+
+  if(error){
+    $("providerMessage").textContent=
+      "Unable to load applications: "+error.message;
+    return;
+  }
+
+  if(!data || data.length===0){
+    $("providerMessage").textContent=
+      "No pending provider applications.";
+    return;
+  }
+
+  $("providerMessage").textContent=
+    "Pending applications: "+data.length;
+
+  data.forEach(provider=>{
+    const card=document.createElement("div");
+    card.className="application";
+
+    card.innerHTML=`
+      <h3>${safe(provider.business_name)}</h3>
+      <div class="details">
+        <b>Owner:</b> ${safe(provider.owner_name)}<br>
+        <b>Business Type:</b> ${safe(provider.provider_type)}<br>
+        <b>Phone:</b> ${safe(provider.phone)}<br>
+        <b>Address:</b> ${safe(provider.address)}<br>
+        <b>Status:</b> PENDING<br>
+        <b>Application ID:</b> ${safe(provider.id)}
+      </div>
+      <button class="approve">Approve</button>
+      <button class="reject">Reject</button>
+    `;
+
+    card.querySelector(".approve").onclick=()=>{
+      updateProvider(provider.id,"verified");
+    };
+
+    card.querySelector(".reject").onclick=()=>{
+      updateProvider(provider.id,"rejected");
+    };
+
+    $("providerList").appendChild(card);
+  });
+}
+
+async function updateProvider(id,status){
+  const action=status==="verified"?"approve":"reject";
+
+  if(!confirm("Are you sure you want to "+action+" this application?")){
+    return;
+  }
+
+  $("providerMessage").textContent="Updating application...";
+
+  const {error}=await db.rpc(
+    "admin_set_provider_status",
+    {
+      p_provider_id:id,
+      p_new_status:status
+    }
+  );
+
+  if(error){
+    $("providerMessage").textContent=
+      "Update failed: "+error.message;
+    return;
+  }
+
+  alert("Provider "+action+"d successfully.");
+  await loadProviders();
+}
+
+async function logout(){
+  await db.auth.signOut();
+  $("dashboard").classList.add("hidden");
+  $("loginPanel").classList.remove("hidden");
+  $("password").value="";
+  $("loginMessage").textContent="You have logged out.";
+}
+
+$("loginBtn").onclick=login;
+$("refreshBtn").onclick=loadProviders;
+$("logoutBtn").onclick=logout;
+</script>
+
+</body>
+</html>
+
